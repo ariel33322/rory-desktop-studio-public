@@ -10,6 +10,9 @@ Button {
     property string description: text
     property bool selected: false
     hoverEnabled: true
+    readonly property real hoverScale: config.hoverScale ?? 1
+    scale: hoverScale !== 1 && hovered ? hoverScale : 1
+    Behavior on scale { enabled: button.hoverScale !== 1; NumberAnimation { duration: Math.max(80, button.config.duration); easing.type: Easing.OutCubic } }
     Accessible.name: description
     ToolTip.text: description
     ToolTip.visible: hovered && description !== ""
@@ -40,7 +43,7 @@ Button {
     }
     background: Rectangle {
         radius: Math.min(6,button.config.radius)
-        color: button.down || button.selected ? button.config.activeColor : button.hovered ? "#604457" : "transparent"
+        color: button.down || button.selected ? button.config.activeColor : button.hovered ? (button.config.hoverColor ?? "#604457") : "transparent"
         Behavior on color { ColorAnimation { duration: button.config.duration } }
     }
 }

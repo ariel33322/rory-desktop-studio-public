@@ -11,7 +11,7 @@ const text="#F7C7DA"
 
 function valid(value) {return ids.includes(value)}
 function tone(theme, crimson, sakura) {return theme==="sakura" ? sakura : crimson}
-function art(theme,name) {return "art/"+(theme==="sakura" ? "sakura-" : "")+name+".svg"}
+function art(theme,name) {return "assets/"+(theme==="sakura" ? "sakura-" : "")+name+".svg"}
 function center(config) {
     if(config.theme!=="sakura")return config
     return Object.assign({},config,{width:config.sakuraLayout?.width ?? (config.width>=410 ? 390 : config.width),
@@ -19,5 +19,5 @@ function center(config) {
 }
 function taskbar(config) {
     if(config.theme!=="sakura")return config
-    return Object.assign({},config,{background:dark,border:cherry,iconColor:pale,textColor:text,activeColor:"#683049"},config.sakuraColors)
+    return Object.assign({},config,{background:dark,border:cherry,iconColor:pale,textColor:text,activeColor:"#683049",hoverColor:"#604457"},config.sakuraColors)
 }

@@ -1,0 +1,109 @@
+        // ── Test driver (inserted by tests/run-phone-tests.sh only) ──────
+        property int testStep: 0
+        property bool testLaunched: false
+        property var testFails: []
+        function expect(ok, message) { if (!ok) { testFails.push(message); console.log("PHONE_TEST_FAIL " + message) } }
+        FileView { id: testSettings; path: phoneWindow.settingsPath; blockWrites: true; printErrors: false }
+        Timer {
+            interval: 80
+            repeat: true
+            running: true
+            onTriggered: {
+                const mode = Quickshell.env("PHONE_TEST")
+                const step = phoneWindow.testStep++
+                if (mode === "restart") {
+                    if (step < 2) return
+                    const folder = phoneWindow.homeItems.find(item => item.kind === "folder")
+                    phoneWindow.expect(!!folder, "folder survives restart")
+                    phoneWindow.expect(folder && folder.name === "Juegos", "folder name survives restart")
+                    phoneWindow.expect(phoneWindow.org.favorites.includes("firefox"), "favorite survives restart")
+                    phoneWindow.expect(phoneWindow.org.usage["org.test.fake"]?.count === 1, "usage survives restart")
+                    phoneWindow.expect(phoneWindow.cfg.columns === 3 && phoneWindow.theme === "sakura", "settings survive restart")
+                    phoneWindow.expect(phoneWindow.org.dock.length === 4, "dock survives restart")
+                    console.log(phoneWindow.testFails.length ? "PHONE_TEST_FAIL" : "PHONE_TEST_PASS")
+                    Qt.quit()
+                    return
+                }
+                switch (step) {
+                case 0:
+                    phoneWindow.expect(phoneWindow.homeItems.length === 8, "8 original shortcuts")
+                    phoneWindow.expect(phoneWindow.dockApps.length === 4, "original dock")
+                    phoneWindow.expect(phoneWindow.cfg.width === 300 && phoneWindow.theme === "crimson", "original look")
+                    phoneWindow.openPhone()
+                    break
+                case 2:
+                    phoneWindow.expect(phoneWindow.visible && phone.unlocked && phone.showHome, "opens and unlocks")
+                    phoneWindow.addShortcut({id: "org.test.app", name: "Prueba"})
+                    phoneWindow.expect(phoneWindow.homeItems.length === 9, "shortcut added")
+                    // Drop firefox (cell 0) onto the centre of dolphin (cell 1): folder.
+                    phoneWindow.dragItem = phoneWindow.homeItems.find(item => item.cell === 0)
+                    phoneWindow.dragPoint = Qt.point(homeGrid.cellWidth * 1.5, phoneWindow.cfg.tileSize / 2)
+                    phoneWindow.drop = phoneWindow.dropFor(phoneWindow.dragPoint)
+                    phoneWindow.expect(phoneWindow.drop.mode === "merge", "centre of an icon merges")
+                    phoneWindow.commitDrop()
+                    break
+                case 3: {
+                    const folder = phoneWindow.homeItems.find(item => item.kind === "folder")
+                    phoneWindow.expect(!!folder && folder.cell === 1 && folder.apps.length === 2, "folder created")
+                    phoneWindow.showFolder(folder, Qt.point(50, 200))
+                    phoneWindow.startRename()
+                    folderTitle.text = "Juegos"
+                    phoneWindow.commitRename()
+                    phoneWindow.expect(phoneWindow.openFolder && phoneWindow.openFolder.name === "Juegos", "folder renamed")
+                    phoneWindow.closeFolder(true)
+                    // Drop steam (cell 2) on a corner of empty cell 11: move.
+                    phoneWindow.dragItem = phoneWindow.homeItems.find(item => item.cell === 2)
+                    phoneWindow.dragPoint = Qt.point(homeGrid.cellWidth * 3 + 3, homeGrid.cellHeight * 2 + homeGrid.cellHeight - 4)
+                    phoneWindow.drop = phoneWindow.dropFor(phoneWindow.dragPoint)
+                    phoneWindow.expect(phoneWindow.drop.mode === "move" && phoneWindow.drop.cell === 11, "edge of a cell moves")
+                    phoneWindow.commitDrop()
+                    phoneWindow.expect(phoneWindow.itemAt(0, 11)?.appId === "steam", "moved to cell 11")
+                    // Smaller grid from Studio: more pages, nothing lost.
+                    testSettings.setText(JSON.stringify({version: 1, studioTheme: "sakura", settings: {animate: false, columns: 3, rows: 2, themeMode: "studio"}}))
+                    phoneWindow.reloadSettings()
+                    break
+                }
+                case 4:
+                    phoneWindow.expect(phoneWindow.capacity === 6 && phoneWindow.pageCount >= 2, "grid change adds pages")
+                    phoneWindow.expect(phoneWindow.homeItems.length === 8, "no item lost on resize")
+                    phoneWindow.expect(phoneWindow.theme === "sakura", "follows Studio theme")
+                    phoneWindow.goToPage(1, false)
+                    phoneWindow.expect(phoneWindow.currentPage === 1 && phoneWindow.pagePos === 1, "page change")
+                    phoneWindow.goToPage(99, false)
+                    phoneWindow.expect(phoneWindow.currentPage === phoneWindow.pageCount - 1, "page clamped")
+                    phoneWindow.openDrawer("")
+                    phoneWindow.expect(phoneWindow.drawerOpen, "drawer opens")
+                    phoneWindow.showContext("drawer", {appId: "firefox", appName: "Firefox", iconFile: ""})
+                    {
+                        const fav = phoneWindow.contextEntries.find(entry => entry.text === "Añadir a favoritas")
+                        phoneWindow.expect(!!fav, "context offers favorites")
+                        if (fav) fav.run()
+                    }
+                    phoneWindow.contextData = null
+                    phoneWindow.expect(phoneWindow.favoriteSet.has("firefox"), "favorite added")
+                    phoneWindow.showContext("drawer", {appId: "org.test.hidden", appName: "Oculta", iconFile: ""})
+                    phoneWindow.contextEntries.find(entry => entry.text === "Ocultar del cajón").run()
+                    phoneWindow.expect(phoneWindow.org.hidden.includes("org.test.hidden"), "app hidden from drawer")
+                    phoneWindow.drawerFilter = "favorites"
+                    phoneWindow.expect(phoneWindow.filteredApps.every(app => phoneWindow.favoriteSet.has(app.id)), "favorites filter")
+                    phoneWindow.drawerFilter = "all"
+                    phoneWindow.closeDrawer()
+                    phoneWindow.closePhone({execute: () => { phoneWindow.testLaunched = true }}, "org.test.fake")
+                    break
+                case 6:
+                    phoneWindow.expect(!phoneWindow.visible && phoneWindow.testLaunched, "launch after closing")
+                    phoneWindow.expect(phoneWindow.org.usage["org.test.fake"]?.count === 1, "usage recorded")
+                    phoneWindow.setPreview(true)
+                    break
+                case 8:
+                    phoneWindow.expect(phoneWindow.visible && phoneWindow.previewPinned && phone.showHome, "preview opens without lock")
+                    phoneWindow.setPreview(false)
+                    break
+                case 10:
+                    phoneWindow.expect(!phoneWindow.visible && !phoneWindow.previewPinned, "preview closes")
+                    console.log(phoneWindow.testFails.length ? "PHONE_TEST_FAIL" : "PHONE_TEST_PASS")
+                    Qt.quit()
+                    break
+                }
+            }
+        }

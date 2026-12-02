@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import "IndependentCurve.js" as IndependentCurve
 import "GeometryEngine.js" as Geometry
 import "AudioLayers.js" as AudioLayers
+import "StudioStyle.js" as S
 
 PanelWindow {
     id: editor
@@ -15,16 +16,19 @@ PanelWindow {
     required property WallpaperSettings settings
     screen: modelData
     anchors { top: true; bottom: true; left: true; right: true }
-    visible: editor.settings.visualizerEditorOpen && modelData === (editor.studio?.targetScreen || Quickshell.screens[0])
+    // Requested state. The window stays mapped while the close transition runs;
+    // input mask, focus, shortcuts and pointer editing follow "shown" at once.
+    readonly property bool shown: editor.settings.visualizerEditorOpen && modelData === (editor.studio?.targetScreen || Quickshell.screens[0])
+    visible: shown || card.reveal > 0.01
     color: "transparent"
     WlrLayershell.namespace: "rory-audio-visualizer-editor"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region {
-        item: card
+        item: editor.shown ? card : null
         // Popup.Item menus may extend beyond the editor card. Accept their input
         // only while the overlay is visible; the idle desktop mask stays narrow.
-        Region { item: card.Overlay.overlay && card.Overlay.overlay.visible ? card.Overlay.overlay : null }
+        Region { item: editor.shown && card.Overlay.overlay && card.Overlay.overlay.visible ? card.Overlay.overlay : null }
         Region {
             x: editor.editBoundsX - 20
             y: editor.editBoundsY - 20
@@ -73,7 +77,7 @@ PanelWindow {
     readonly property real editBoundsY: calculateBound(1)
     readonly property real editBoundsWidth: calculateBound(2)
     readonly property real editBoundsHeight: calculateBound(3)
-    readonly property bool pointerEditActive: visible && settings.visualizerPointerEditMode
+    readonly property bool pointerEditActive: shown && settings.visualizerPointerEditMode
         && settings.effectiveVisualizerEnabled && settings.visualizerEffect === "radial"
 
     readonly property var lineFrame: settings.visualizerEffect === "linear"
@@ -82,7 +86,7 @@ PanelWindow {
     Rectangle {
         id: lineGrip
         readonly property var frame: editor.lineFrame
-        visible: !!frame && editor.visible && editor.settings.visualizerPointerEditMode
+        visible: !!frame && editor.shown && editor.settings.visualizerPointerEditMode
             && editor.settings.effectiveVisualizerEnabled
         x: !frame ? 0 : frame.horizontal ? frame.start : Math.max(0,Math.min(editor.width-width,frame.base-width/2))
         y: !frame ? 0 : frame.horizontal ? Math.max(0,Math.min(editor.height-height,frame.base-height/2)) : frame.start
@@ -354,8 +358,8 @@ PanelWindow {
         syncHsvFromColor(readValue("visualizerColor"))
         Qt.callLater(restoreWindowPosition)
     }
-    onVisibleChanged: {
-        if (visible) Qt.callLater(restoreWindowPosition)
+    onShownChanged: {
+        if (shown) Qt.callLater(restoreWindowPosition)
         else {
             endTransaction()
         }
@@ -365,25 +369,43 @@ PanelWindow {
     onWidthChanged: if (visible) Qt.callLater(restoreWindowPosition)
     onHeightChanged: if (visible) Qt.callLater(restoreWindowPosition)
 
-    Rectangle {
+    StudioSurface {
         id: card
+        theme: editor.studio ? editor.studio.roryBarTheme : "crimson"
+        probeName: "studio-audio"
+        shown: editor.shown
+        peeking: header.peeking
         width: Math.max(1, Math.min(Math.max(360, editor.settings.visualizerEditorWidth), editor.width - 24))
-        height: editor.settings.visualizerEditorCollapsed ? 60 : Math.max(1, Math.min(Math.max(300, editor.settings.visualizerEditorHeight), editor.height - 24))
-        onWidthChanged: if (editor.visible) Qt.callLater(editor.restoreWindowPosition)
-        onHeightChanged: if (editor.visible) Qt.callLater(editor.restoreWindowPosition)
-        radius: 10; color: "#f51c191e"; border.color: "#6b3e4d"; border.width: 1
+        height: editor.settings.visualizerEditorCollapsed ? 72 : Math.max(1, Math.min(Math.max(300, editor.settings.visualizerEditorHeight), editor.height - 24))
+        onWidthChanged: if (editor.shown) Qt.callLater(editor.restoreWindowPosition)
+        onHeightChanged: if (editor.shown) Qt.callLater(editor.restoreWindowPosition)
         z: 2
 
         ColumnLayout {
-            anchors.fill:parent;anchors.margins:12;spacing:8
-            RowLayout {
-                Layout.fillWidth:true;Layout.preferredHeight:34;spacing:5
-                Label {Layout.fillWidth:true;Layout.minimumWidth:0;text:"Rory Desktop Studio";color:"#f0e6eb";font.pixelSize:16;font.bold:true;elide:Text.ElideRight}
-                StudioToolButton {objectName:"undoAction";text:"↶";Accessible.name:"Deshacer";ToolTip.visible:hovered;ToolTip.text:"Deshacer · Ctrl+Z";enabled:editor.undoStack.length>0;onClicked:{card.forceActiveFocus();editor.undo()}}
-                StudioToolButton {objectName:"redoAction";text:"↷";Accessible.name:"Rehacer";ToolTip.visible:hovered;ToolTip.text:"Rehacer · Ctrl+Shift+Z";enabled:editor.redoStack.length>0;onClicked:{card.forceActiveFocus();editor.redo()}}
-                StudioToolButton {text:"⋯";Accessible.name:"Opciones de composición y ventana";onClicked:windowMenu.popup()}
-                StudioToolButton {text:editor.settings.visualizerEditorCollapsed ? "▣" : "—";Accessible.name:"Contraer o expandir";onClicked:editor.settings.visualizerEditorCollapsed=!editor.settings.visualizerEditorCollapsed}
-                StudioToolButton {text:"×";Accessible.name:"Cerrar editor";onClicked:editor.closeEditor()}
+            anchors.fill:parent;anchors.margins:12;spacing:10
+            StudioHeader {
+                id:header
+                Layout.fillWidth:true
+                title:"Visualizador de audio"
+                section:editor.categoryNames[editor.categoryIndex] ?? ""
+                symbol:"wave"
+                showHome:editor.studio!==null
+                showUndo:true
+                undoEnabled:editor.undoStack.length>0
+                redoEnabled:editor.redoStack.length>0
+                showMenu:true
+                showCollapse:true
+                collapsed:editor.settings.visualizerEditorCollapsed
+                dragTarget:card
+                dragMinimumX:12;dragMaximumX:Math.max(12, editor.width - card.width - 12)
+                dragMinimumY:12;dragMaximumY:Math.max(12, editor.height - card.height - 12)
+                onDragFinished:editor.persistWindowPosition()
+                onHomeRequested:{editor.finishPendingInputs();editor.studio.home(editor.modelData)}
+                onUndoRequested:{card.forceActiveFocus();editor.undo()}
+                onRedoRequested:{card.forceActiveFocus();editor.redo()}
+                onMenuRequested:windowMenu.popup(header.menuButton,0,header.menuButton.height+4)
+                onCollapseRequested:editor.settings.visualizerEditorCollapsed=!editor.settings.visualizerEditorCollapsed
+                onCloseRequested:editor.closeEditor()
             }
             StudioNavigation {Layout.fillWidth:true;visible:!editor.settings.visualizerEditorCollapsed && editor.studio!==null;studio:editor.studio;targetScreen:editor.modelData;destination:"audio"}
             Loader {Layout.fillWidth:true;visible:!editor.settings.visualizerEditorCollapsed;active:editor.profileManager!==null;sourceComponent:Component {StudioProfileBar {manager:editor.profileManager}}}
@@ -398,11 +420,16 @@ PanelWindow {
                     }
                 }
             }
-            Item {objectName:"categoryNavigation";Layout.fillWidth:true;implicitHeight:36;visible:!editor.settings.visualizerEditorCollapsed
-                RowLayout {anchors.fill:parent;visible:parent.width>=550;spacing:6
-                    Repeater {model:editor.categoryNames;delegate:StudioButton {required property string modelData;objectName:"category_"+modelData;Layout.fillWidth:true;Layout.minimumWidth:0;text:modelData;checkable:true;checked:editor.categoryNames[editor.categoryIndex]===modelData;onClicked:{card.forceActiveFocus();editor.endTransaction();editor.settings.visualizerEditorCategory=modelData;editor.settings.visualizerPointerEditMode=false}}}
-                }
-                StudioCombo {anchors.fill:parent;visible:parent.width<550;objectName:"workspaceSelector";model:editor.categoryNames;currentIndex:editor.categoryIndex;onActivated:index=>{card.forceActiveFocus();editor.endTransaction();editor.settings.visualizerEditorCategory=editor.categoryNames[index];editor.settings.visualizerPointerEditMode=false}}
+            StudioTabs {
+                objectName:"categoryNavigation"
+                Layout.fillWidth:true
+                visible:!editor.settings.visualizerEditorCollapsed
+                model:editor.categoryNames.map(name=>({title:name,symbol:name==="Composición" ? "layers" : name==="Audio global" ? "sliders" : "link"}))
+                currentIndex:editor.categoryIndex
+                namePrefix:"category_"
+                compactName:"workspaceSelector"
+                compactWidth:340
+                onActivated:index=>{card.forceActiveFocus();editor.endTransaction();editor.settings.visualizerEditorCategory=editor.categoryNames[index];editor.settings.visualizerPointerEditMode=false}
             }
             ScrollView {
                 id:categoryContent;objectName:"categoryContent";visible:!editor.settings.visualizerEditorCollapsed
@@ -411,18 +438,20 @@ PanelWindow {
                 ColumnLayout {
                     width:categoryContent.availableWidth;spacing:14
                     Loader {Layout.fillWidth:true;active:editor.profileManager!==null;sourceComponent:Component {StudioProfileNotice {manager:editor.profileManager}}}
-                    ColumnLayout {Layout.fillWidth:true;visible:editor.profileManager===null && editor.pendingLegacyProfile>0
-                        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#e6b0c3";text:"Modo anterior: ¿cómo cambiar al perfil "+editor.pendingLegacyProfile+"? La composición actual no se reemplaza sin confirmación."}
-                        Flow {Layout.fillWidth:true;spacing:6;StudioButton {text:"Guardar y cambiar";onClicked:editor.resolveLegacyProfile("save")}StudioButton {text:"Descartar y cambiar";onClicked:editor.resolveLegacyProfile("discard")}StudioButton {text:"Cancelar";onClicked:editor.resolveLegacyProfile("cancel")}}
+                    StudioNotice {visible:editor.profileManager===null && editor.pendingLegacyProfile>0
+                        title:"Cambiar al perfil anterior "+editor.pendingLegacyProfile
+                        text:"La composición actual no se reemplaza sin confirmación."
+                        StudioButton {text:"Guardar y cambiar";kind:"primary";onClicked:editor.resolveLegacyProfile("save")}StudioButton {text:"Descartar y cambiar";onClicked:editor.resolveLegacyProfile("discard")}StudioButton {text:"Cancelar";kind:"ghost";onClicked:editor.resolveLegacyProfile("cancel")}
                     }
-                    Label {visible:editor.layerError!=="";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#e6b0c3";text:editor.layerError}
-                    ColumnLayout {Layout.fillWidth:true;visible:editor.resetCompositionPending
-                        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#e6b0c3";text:"¿Restablecer toda la composición? Se sustituirán capas, figuras, recortes y efectos por una sola capa inicial. Los perfiles guardados se conservan; puedes deshacer."}
-                        Flow {Layout.fillWidth:true;spacing:6;StudioButton {text:"Restablecer composición";onClicked:{editor.restoreDefaults();editor.resetCompositionPending=false}}StudioButton {text:"Cancelar";onClicked:editor.resetCompositionPending=false}}
+                    Label {visible:editor.layerError!=="";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:card.ui.danger;text:editor.layerError}
+                    StudioNotice {visible:editor.resetCompositionPending
+                        title:"¿Restablecer toda la composición?"
+                        text:"Se sustituirán capas, figuras, recortes y efectos por una sola capa inicial. Los perfiles guardados se conservan; puedes deshacer."
+                        StudioButton {text:"Restablecer composición";kind:"danger";onClicked:{editor.restoreDefaults();editor.resetCompositionPending=false}}StudioButton {text:"Cancelar";kind:"ghost";onClicked:editor.resetCompositionPending=false}
                     }
                     AudioLayersPanel {id:layersPanel;objectName:"studioLayers";Layout.fillWidth:true;visible:editor.categoryIndex===0;controller:editor.history;settings:editor.settings}
                     ColumnLayout {Layout.fillWidth:true;visible:editor.categoryNames[editor.categoryIndex]==="Fondos y vínculos"
-                        Label {Layout.fillWidth:true;text:"Fondos y vínculos";font.pixelSize:19;font.bold:true;color:"#eadce5"}
+                        Label {Layout.fillWidth:true;text:"Fondos y vínculos";font.pixelSize:17;font.bold:true;color:card.ui.strong}
                         Loader {Layout.fillWidth:true;active:editor.studio===null && editor.profileManager!==null;sourceComponent:Component {
                             ColumnLayout {
                                 Loader {Layout.fillWidth:true;active:editor.profileManager.associationManager!==null;sourceComponent:StudioWallpaperWorkspace {settings:editor.settings;manager:editor.profileManager.associationManager}}
@@ -433,20 +462,19 @@ PanelWindow {
                     StudioAudioPanel {Layout.fillWidth:true;visible:editor.categoryNames[editor.categoryIndex]==="Audio global";controller:editor.history;settings:editor.settings}
                 }
             }
+            RowLayout {
+                Layout.fillWidth:true
+                visible:!editor.settings.visualizerEditorCollapsed
+                spacing:6
+                StudioIcon {name:"peek";size:14;color:card.ui.faint}
+                Label {Layout.fillWidth:true;elide:Text.ElideRight;text:"Vista previa en vivo sobre el escritorio · Ctrl+Z deshace · Esc cierra";color:card.ui.faint;font.pixelSize:11}
+            }
         }
         StudioMenu {id:windowMenu
             StudioMenuItem {text:"Recuperar posición de la ventana";onTriggered:editor.resetWindowPosition()}
             StudioMenuItem {text:"Restablecer composición…";onTriggered:editor.resetCompositionPending=true}
         }
 
-        MouseArea {
-            x: 18; y: 8; width: Math.max(40, card.width - 250); height: 42
-            z: 2; acceptedButtons: Qt.LeftButton; cursorShape: Qt.SizeAllCursor
-            drag.target: card; drag.axis: Drag.XAndYAxis
-            drag.minimumX: 12; drag.maximumX: Math.max(12, editor.width - card.width - 12)
-            drag.minimumY: 12; drag.maximumY: Math.max(12, editor.height - card.height - 12)
-            onReleased: editor.persistWindowPosition()
-        }
         MouseArea {
             width: 24; height: 24; anchors.right: parent.right; anchors.bottom: parent.bottom
             visible: !editor.settings.visualizerEditorCollapsed
@@ -464,7 +492,7 @@ PanelWindow {
                 startX = point.x; startY = point.y
             }
             onReleased: editor.persistWindowPosition()
-            Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 12; height: 12; color: "transparent"; border.color: "#e73858"; opacity: 0.8 }
+            StudioIcon { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 2; name: "resize"; size: 16; color: card.ui.faint }
         }
     }
 
@@ -724,7 +752,7 @@ PanelWindow {
         }
     }
 
-    Shortcut {sequences:[StandardKey.Undo];context:Qt.WindowShortcut;enabled:editor.visible && !editor.textInputHasFocus(card.Window.window ? card.Window.window.activeFocusItem : null);onActivated:editor.undo()}
-    Shortcut {sequence:"Ctrl+Shift+Z";context:Qt.WindowShortcut;enabled:editor.visible && !editor.textInputHasFocus(card.Window.window ? card.Window.window.activeFocusItem : null);onActivated:editor.redo()}
-    Shortcut { sequence: "Escape"; context: Qt.WindowShortcut; enabled:!editor.textInputHasFocus(card.Window.window ? card.Window.window.activeFocusItem : null); onActivated: editor.closeEditor() }
+    Shortcut {sequences:[StandardKey.Undo];context:Qt.WindowShortcut;enabled:editor.shown && !editor.textInputHasFocus(card.Window.window ? card.Window.window.activeFocusItem : null);onActivated:editor.undo()}
+    Shortcut {sequence:"Ctrl+Shift+Z";context:Qt.WindowShortcut;enabled:editor.shown && !editor.textInputHasFocus(card.Window.window ? card.Window.window.activeFocusItem : null);onActivated:editor.redo()}
+    Shortcut { sequence: "Escape"; context: Qt.WindowShortcut; enabled:editor.shown && !editor.textInputHasFocus(card.Window.window ? card.Window.window.activeFocusItem : null); onActivated: editor.closeEditor() }
 }

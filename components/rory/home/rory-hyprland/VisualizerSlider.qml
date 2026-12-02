@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "StudioStyle.js" as S
 
 ColumnLayout {
     id: control
@@ -17,6 +18,7 @@ ColumnLayout {
     signal valueEdited(real value)
     signal interactionStarted()
     signal interactionFinished()
+    readonly property var ui: S.of(palette)
 
     function formatted(number) {
         return control.decimals > 0
@@ -25,7 +27,7 @@ ColumnLayout {
     }
 
     spacing:5
-    Label {Layout.fillWidth:true;text:control.label;color:"#e6dde2";font.pixelSize:13;wrapMode:Text.WordWrap}
+    Label {Layout.fillWidth:true;text:control.label;color:control.ui.label;font.pixelSize:13;wrapMode:Text.WordWrap}
     Connections {
         target:control.controller
         ignoreUnknownSignals:true
@@ -39,6 +41,7 @@ ColumnLayout {
         Slider {
             id: valueSlider
             objectName:"valueSlider"
+            hoverEnabled: true
             Layout.fillWidth: true
             Layout.minimumWidth: 32
             from: control.from
@@ -46,9 +49,12 @@ ColumnLayout {
             stepSize: control.step
             snapMode: control.step > 0 ? Slider.SnapAlways : Slider.NoSnap
             value: control.value
-            background:Rectangle {x:valueSlider.leftPadding;y:valueSlider.topPadding+(valueSlider.availableHeight-height)/2;implicitWidth:120;implicitHeight:4;width:valueSlider.availableWidth;height:4;radius:2;color:"#45383f"
-                Rectangle {width:valueSlider.visualPosition*parent.width;height:parent.height;radius:2;color:"#995269"}}
-            handle:Rectangle {x:valueSlider.leftPadding+valueSlider.visualPosition*(valueSlider.availableWidth-width);y:valueSlider.topPadding+(valueSlider.availableHeight-height)/2;implicitWidth:14;implicitHeight:14;radius:7;color:valueSlider.pressed ? "#e5b6c4" : "#c68a9d";border.color:"#452a35"}
+            background:Rectangle {x:valueSlider.leftPadding;y:valueSlider.topPadding+(valueSlider.availableHeight-height)/2;implicitWidth:120;implicitHeight:4;width:valueSlider.availableWidth;height:4;radius:2;color:control.ui.track
+                Rectangle {width:valueSlider.visualPosition*parent.width;height:parent.height;radius:2;color:control.ui.trackFill;opacity:control.enabled ? 1 : .45}}
+            handle:Rectangle {x:valueSlider.leftPadding+valueSlider.visualPosition*(valueSlider.availableWidth-width);y:valueSlider.topPadding+(valueSlider.availableHeight-height)/2;implicitWidth:14;implicitHeight:14;radius:7
+                color:valueSlider.pressed ? control.ui.handlePressed : control.ui.handle;border.color:control.ui.handleBorder;border.width:control.ui.legacy ? 1 : 2
+                scale:!control.ui.legacy && (valueSlider.pressed || valueSlider.hovered) ? 1.18 : 1
+                Behavior on scale {enabled:!control.ui.legacy;NumberAnimation {duration:S.fast;easing.type:Easing.OutCubic}}}
             onMoved: control.valueEdited(value)
             onPressedChanged: {
                 if (pressed) {
@@ -107,7 +113,7 @@ ColumnLayout {
         Label {
             visible: control.suffix.length > 0
             text: control.suffix
-            color: "#b99da8"
+            color: control.ui.legacy ? "#b99da8" : control.ui.muted
             font.pixelSize: 11
         }
     }
@@ -115,6 +121,6 @@ ColumnLayout {
         Layout.fillWidth: true
         visible:control.explanation.length>0
         text: control.explanation
-        color: "#aa969d"; font.pixelSize: 11; wrapMode: Text.WordWrap
+        color: control.ui.legacy ? "#aa969d" : control.ui.faint; font.pixelSize: 11; wrapMode: Text.WordWrap
     }
 }

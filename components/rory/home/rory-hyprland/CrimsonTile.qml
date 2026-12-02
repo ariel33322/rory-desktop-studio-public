@@ -146,7 +146,7 @@ Button {
                 width:9;height:9
                 x:modelData ? tile.width-width/2 : -width/2
                 y:(tile.height-height)/2
-                source:"art/floral-leaf.svg"
+                source:"assets/floral-leaf.svg"
                 mirror:modelData
                 fillMode:Image.PreserveAspectFit
             }
@@ -158,7 +158,7 @@ Button {
             width:tile.banner ? parent.width*.28 : 22
             height:tile.banner ? parent.height*.85 : 18
             visible:!tile.sakura && tile.config.decorative && !tile.compact
-            source:tile.banner ? "art/panel-rose.svg" : "art/floral-leaf.svg"
+            source:tile.banner ? "assets/panel-rose.svg" : "assets/floral-leaf.svg"
             fillMode:Image.PreserveAspectFit
             opacity:tile.banner ? .22 : .55
         }

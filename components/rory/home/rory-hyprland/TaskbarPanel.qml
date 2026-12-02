@@ -7,6 +7,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import "TaskbarModel.js" as Model
 import "RoryTheme.js" as Theme
+import "decor"
 
 PanelWindow {
     id: panel
@@ -43,6 +44,17 @@ PanelWindow {
     readonly property bool reveal: editing || centerOpen || (!suppressed && (!config.autohide || held || calendarOpen))
     readonly property var geometry: Model.rect(preview ?? config,width,height)
     readonly property bool side: config.edge==="left" || config.edge==="right"
+    readonly property int easeOut: ({cubic:Easing.OutCubic,quint:Easing.OutQuint,sine:Easing.OutSine,back:Easing.OutBack,linear:Easing.Linear})[config.easing] ?? Easing.OutCubic
+    // Entrance offset: with "both" the bar also slides in from its own edge while it fades.
+    readonly property point slideVector: {
+        const d=config.entrance==="fade" ? 0 : (config.slide ?? 14)
+        switch(config.edge) {
+            case "top": return Qt.point(0,-d)
+            case "left": return Qt.point(-d,0)
+            case "right": return Qt.point(d,0)
+            default: return Qt.point(0,d)
+        }
+    }
     readonly property string moduleOrder: config.modules.filter(m=>m.enabled).map(m=>m.id).join(",")
     property bool held: false
     property bool calendarOpen: false
@@ -102,14 +114,17 @@ PanelWindow {
         height:panel.geometry.height
         opacity:panel.reveal ? 1 : 0
         visible:opacity>0
+        property real hidden:panel.reveal ? 0 : 1
+        Behavior on hidden { NumberAnimation { duration:panel.config.duration; easing.type:panel.easeOut } }
+        transform:Translate { x:panel.slideVector.x*face.hidden; y:panel.slideVector.y*face.hidden }
         radius:panel.config.radius
         color:Qt.rgba(ink.r,ink.g,ink.b,panel.config.opacity)
         readonly property color ink:panel.themedConfig.background
         border.color: panel.editing ? "#ff9bbf" : panel.themedConfig.border
         border.width:panel.editing ? Math.max(2,panel.config.borderWidth) : panel.config.borderWidth
-        Behavior on width { enabled:!panel.editing; NumberAnimation { duration:panel.config.duration; easing.type:Easing.OutCubic } }
-        Behavior on height { enabled:!panel.editing; NumberAnimation { duration:panel.config.duration; easing.type:Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration:panel.config.duration; easing.type:Easing.OutCubic } }
+        Behavior on width { enabled:!panel.editing; NumberAnimation { duration:panel.config.duration; easing.type:panel.easeOut } }
+        Behavior on height { enabled:!panel.editing; NumberAnimation { duration:panel.config.duration; easing.type:panel.easeOut } }
+        Behavior on opacity { NumberAnimation { duration:panel.config.duration; easing.type:panel.easeOut } }
         Rectangle {
             z:-1
             visible:panel.config.shadow>0
@@ -119,6 +134,13 @@ PanelWindow {
             color:Qt.rgba(0,0,0,Math.min(.65,panel.config.shadow/24))
         }
         HoverHandler { id:bodyHover; enabled:panel.reveal;onHoveredChanged:hovered ? panel.enter() : panel.leave() }
+        DecorHost {
+            anchors.fill:parent
+            component:"taskbar"
+            placement:"back"
+            theme:panel.config.theme==="sakura" ? "sakura" : "crimson"
+            open:panel.reveal
+        }
         Flickable {
             anchors.fill:parent
             anchors.margins:Math.min(panel.config.padding,(Math.min(parent.width,parent.height)-1)/2)
@@ -191,6 +213,15 @@ PanelWindow {
             }
             onCanceled:panel.preview=null
         }
+        DecorHost {
+            anchors.fill:parent
+            z:10
+            component:"taskbar"
+            placement:"front"
+            theme:panel.config.theme==="sakura" ? "sakura" : "crimson"
+            open:panel.reveal
+        }
+        FrameProbe { surface:"taskbar" }
     }
 
     Rectangle {

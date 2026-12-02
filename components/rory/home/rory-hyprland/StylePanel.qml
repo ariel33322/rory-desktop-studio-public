@@ -9,7 +9,7 @@ ColumnLayout {
  required property var layerData
  readonly property var catalog:Styles.catalog().map(entry=>({id:entry.id,type:entry.type,label:(entry.type==="bars" ? "Barras · " : "Ondas · ")+entry.label})).concat([{id:"sparks",type:"particles",label:"Partículas · Chispas"},{id:"dust",type:"particles",label:"Partículas · Polvo luminoso"},{id:"orbit",type:"particles",label:"Partículas · Órbita"}])
  readonly property string currentStyle:layerData.type==="particles" ? layerData.params.particles.mode : layerData.styles ? layerData.styles[layerData.type] || "" : ""
- StudioSection {title:"Representación";expanded:true
+ StudioSection {objectName:"layerStyleSection";title:"Representación";expanded:true;symbol:"layers";summary:"Tipo de capa: barras, ondas o partículas, y su estilo"
   Label {Layout.fillWidth:true;text:"Motor: "+({bars:"Barras",waves:"Ondas",particles:"Partículas"})[panel.layerData.type]+" · los estilos conservan sus ajustes.";color:"#b7a6b0";wrapMode:Text.WordWrap;font.pixelSize:11}
   StudioCombo {
    id:selector;objectName:"representationStyle";Layout.fillWidth:true

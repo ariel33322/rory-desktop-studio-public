@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import "RoryTheme.js" as Theme
+import "decor"
 
 PanelWindow {
     id: center
@@ -97,6 +98,7 @@ PanelWindow {
             border.color:Theme.tone(center.paint.theme,"#810f25",Theme.fuchsia)
             border.width:center.paint.decorative && center.paint.borderWidth>0 ? 1 : 0
         }
+        DecorHost {anchors.fill:parent;component:"control";placement:"back";theme:center.paint.theme;open:center.open}
         Image {
             objectName:"crimsonFiligree"
             anchors.top:parent.top;anchors.horizontalCenter:parent.horizontalCenter
@@ -158,6 +160,8 @@ PanelWindow {
                 onCloseRequested:center.closeRequest()
             }
         }
+        DecorHost {anchors.fill:parent;z:10;component:"control";placement:"front";theme:center.paint.theme;open:center.open}
+        FrameProbe {surface:"control"}
     }
     PanelWindow {
         id:torch

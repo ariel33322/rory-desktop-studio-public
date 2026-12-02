@@ -12,6 +12,7 @@ Item {
         catch (_) {return Sakura.defaults()}
     }
     property string error:""
+    function defaults(){return Sakura.defaults()}
     function edit(key,value) {
         try {
             const current=saved.data ? Sakura.read(saved.data) : Sakura.defaults()

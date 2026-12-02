@@ -4,7 +4,7 @@
 
 ## Arquitectura
 
-Studio es una shell QML de Quickshell sobre Hyprland. Abarca barra, reloj, decoraciones, editor de fondos, perfiles, notificaciones y visualizador. Crimson Noir es una shell complementaria con dock y vista de tableta. El instalador conserva la versión modular pública de ambos componentes. Assistant ejecuta un núcleo Python con SQLite, presenta el chat en GTK3/WebKitGTK y controla Avatar Desktop por IPC local. Avatar Desktop usa una superficie layer-shell transparente y three.js/three-vrm.
+Studio es una shell QML de Quickshell sobre Hyprland. Abarca barra, reloj, decoraciones, editor de fondos, perfiles, notificaciones y visualizador. Crimson Noir ofrece un lanzador tipo teléfono con cajón, carpetas, favoritos y dock, además de vistas independientes de dock y tableta. El instalador incorpora el código vigente de ambos componentes desde los árboles locales, con rutas portables y recursos separados. Assistant ejecuta un núcleo Python con SQLite, presenta el chat en GTK3/WebKitGTK y controla Avatar Desktop por IPC local. Avatar Desktop usa una superficie layer-shell transparente y three.js/three-vrm.
 
 La entrada de voz pasa de PipeWire a un detector ligero y al reconocedor local. Las transcripciones entran al mismo historial que la escritura. El proveedor IA produce texto progresivo. El núcleo extrae el protocolo de comportamiento, separa frases y envía a síntesis. Los visemas se aplican a expresiones compatibles del VRM. La conversación y el avatar se pueden usar por separado.
 
@@ -31,7 +31,7 @@ Sin `--atajos` ni `--inicio-automatico`, el instalador deja intacto `hyprland.lu
 
 Abre Studio en la barra y sus editores de tema, reloj, barras y decoraciones. Los ajustes y perfiles persisten localmente. Los paneles de audio, red, brillo y energía dependen de las herramientas instaladas. El visualizador usa CAVA y PipeWire. Ajusta sus capas y partículas desde Studio; reduce animaciones si el compositor está saturado.
 
-Crimson Noir se abre aparte con `qs -n -d -p "$HOME/crimson-noir/shell.qml"`. Conserva dock, paneles y selección de fondos del módulo público. El módulo de ejemplos de Hyprland, Infinite Desktop y Skwd son opcionales. Para Skwd se requieren paquetes fijados por su procedencia y una importación explícita.
+Crimson Noir se abre aparte con `qs -n -d -p "$HOME/crimson-noir/shell.qml"`. Abre el teléfono con `qs ipc -p "$HOME/crimson-noir/shell.qml" call crimsonNoir open`. Studio permite editar la vista, las animaciones, el tema, los fondos de inicio y bloqueo y las decoraciones compartidas. El monitor muestra procesos y uso del sistema con lectura local. Mantén desactivada su superposición si no la necesitas. El módulo de ejemplos de Hyprland, Infinite Desktop y Skwd son opcionales. Para Skwd se requieren paquetes fijados por su procedencia y una importación explícita.
 
 ## Avatares y fondos
 
@@ -42,7 +42,7 @@ Crimson Noir se abre aparte con `qs -n -d -p "$HOME/crimson-noir/shell.qml"`. Co
 
 Usa VRM 1.0 en GLB con recursos incrustados. `--id` permite guardar más de un avatar y seleccionarlo con `start --avatar ID`. `import --idle archivo.vrma` añade un clip de reposo. Un VRM sin VRMA se muestra sin clips. El motor solo sirve archivos del paquete importado por su protocolo local. Revisa los términos del avatar antes de compartirlo y conserva créditos y marcas. La cara, las expresiones y las marcas de agua originales dependen del avatar aportado.
 
-Para fondos, configura una carpeta de imágenes propias desde el editor de fondos de Studio y abre la galería. El selector de Crimson Noir también toma rutas del usuario. Los fondos y recursos cuyos derechos no se verificaron quedan fuera de esta distribución.
+Para fondos, configura una carpeta de imágenes propias desde el editor de fondos de Studio y abre la galería. El selector de Crimson Noir también toma rutas del usuario. Studio permite importar decoraciones SVG o PNG desde su editor. El validador limita tamaño y rechaza referencias externas y scripts. Las dos shells comparten ese documento de decoraciones dentro de la misma instalación. Los fondos y recursos cuyos derechos no se verificaron quedan fuera de esta distribución.
 
 ## IA, personalidad y memoria
 
@@ -81,3 +81,14 @@ Experimentos previos incluyeron QtWebEngine y WebKitGTK para el avatar, CPU, Vul
 ## Desarrollo y problemas conocidos
 
 Las superficies y el renderizado requieren una sesión Wayland real para validarse. `python3 -m unittest discover -s tests` cubre el instalador y paquetes. Las pruebas específicas están en `assistant/tests` y en los componentes QML. El bundle del avatar se regenera con `deno task build` en `avatar-desktop/engine`. Consulta [contribuciones](../../CONTRIBUTING.md), [problemas conocidos](../KNOWN-ISSUES.md) y [licencias](../../LICENCIAS.md).
+
+### Dock independiente y tableta
+
+Las entradas se abren con `qs -n -p "$HOME/crimson-noir/dynamic-dock/shell.qml"` y
+`qs -n -p "$HOME/crimson-noir/tablet/shell.qml"`. El dock obtiene ventanas de Hyprland,
+medios de MPRIS mediante `playerctl` y visualización local mediante CAVA. La tableta abre
+directorios estándar y enlaces elegidos desde accesos directos. Para restaurar sus iconos,
+coloca imágenes PNG propias en una carpeta y pasa su ruta absoluta en `RORY_TABLET_ICON_DIR`.
+Usa los nombres `video.png`, `musica.png`, `youtube.png`, `youtube music.png`,
+`instagram.png`, `pinterest.png`, `whatsapp.png` y `facebook.png`. Sin una imagen disponible,
+el acceso muestra un símbolo. [Revisión desde Ghostty](../WAYLAND-REVIEW.md)

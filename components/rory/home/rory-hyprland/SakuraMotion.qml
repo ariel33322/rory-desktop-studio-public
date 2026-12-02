@@ -37,12 +37,12 @@ Item {
     }
     NumberAnimation {
         id:reveal
-        target:motion;property:"unfold";from:0;to:1;duration:470
+        target:motion;property:"unfold";from:0;to:1;duration:motion.config.growMs ?? 470
         easing.type:Easing.OutCubic
     }
     SequentialAnimation {
         id:wind
-        PauseAnimation {duration:340}
+        PauseAnimation {duration:Math.round(340*(motion.config.growMs ?? 470)/470)}
         NumberAnimation {target:motion;property:"shake";to:.95;duration:130;easing.type:Easing.OutSine}
         ScriptAction {script:motion.emitPetals()}
         NumberAnimation {target:motion;property:"shake";to:-.27;duration:155;easing.type:Easing.InOutSine}

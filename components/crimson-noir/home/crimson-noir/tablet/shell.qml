@@ -1,5 +1,6 @@
 //@ pragma UseQApplication
 import QtQuick
+import QtCore
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -51,7 +52,11 @@ ShellRoot {
             launcher.command = command
             launcher.running = true
         }
-        readonly property string iconsDir: Qt.resolvedUrl("icons/")
+        readonly property url iconsDir: {
+            const path = Quickshell.env("RORY_TABLET_ICON_DIR")
+            return path ? "file://" + path.replace(/\/+$/, "").split("/").map(encodeURIComponent).join("/") + "/"
+                        : ""
+        }
 
         Item {
             id: surface
@@ -102,8 +107,8 @@ ShellRoot {
                         spacing: 55
                         Repeater {
                             model: [
-                                { title: "Videos", icon: "video.png", fallback: "▶", command: ["sh", "-c", 'xdg-open "$(xdg-user-dir VIDEOS)"'] },
-                                { title: "Música", icon: "musica.png", fallback: "♫", command: ["sh", "-c", 'xdg-open "$(xdg-user-dir MUSIC)"'] },
+                                { title: "Videos", icon: "video.png", fallback: "▶", command: ["xdg-open", (StandardPaths.writableLocation(StandardPaths.MoviesLocation) || Quickshell.env("HOME"))] },
+                                { title: "Música", icon: "musica.png", fallback: "♫", command: ["xdg-open", (StandardPaths.writableLocation(StandardPaths.MusicLocation) || Quickshell.env("HOME"))] },
                                 { title: "YouTube", icon: "youtube.png", fallback: "▶", url: "https://www.youtube.com" },
                                 { title: "YouTube Music", icon: "youtube music.png", fallback: "♫", url: "https://music.youtube.com" }
                             ]
@@ -152,7 +157,7 @@ ShellRoot {
                         width: 90; height: 90
                         Image {
                             anchors.fill: parent
-                            source: Qt.resolvedUrl("icons/" + modelData.icon)
+                            source: tablet.iconsDir.toString() ? tablet.iconsDir.toString() + encodeURIComponent(modelData.icon) : ""
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
                         }

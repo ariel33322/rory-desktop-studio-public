@@ -15,7 +15,8 @@ if [ ! -f "$scratch/.rory-taskbar-preview" ]; then
     fi
     umask 077
     cp "$project/"*.qml "$project/"*.js "$scratch/"
-    for dir in audio-layers audio-particles visualizer-layers studio-profiles assets art; do
+    cp -R "$project/decor" "$project/monitor" "$scratch/"
+    for dir in audio-layers audio-particles visualizer-layers studio-profiles assets; do
         cp -R "$project/$dir" "$scratch/"
     done
     cp "$project/tests/taskbar-wayland.qml" "$scratch/shell.qml"

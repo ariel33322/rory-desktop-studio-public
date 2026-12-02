@@ -21,8 +21,8 @@ Rectangle {
     SakuraBranch { x: 15; y: 40; rightBranch: false; growth: animation.unfold; sway: animation.shake }
     SakuraBranch { x: 440; y: 40; rightBranch: true; growth: animation.unfold; sway: animation.shake }
     SakuraPetalField { id: field; anchors.fill: parent; motion: animation }
-    Image { id: blossom; visible: false; source: "art/sakura-blossom.svg" }
-    Image { id: petal; visible: false; source: "art/sakura-petal-fall.svg" }
+    Image { id: blossom; visible: false; source: "assets/sakura-blossom.svg" }
+    Image { id: petal; visible: false; source: "assets/sakura-petal-fall.svg" }
 
     TestCase {
         name: "SakuraDecoration"

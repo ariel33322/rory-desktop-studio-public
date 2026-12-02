@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import "decor"
 
 PanelWindow {
     id: clock
@@ -12,6 +13,8 @@ PanelWindow {
 
     property bool displayEnabled:true
     property bool externalWallpaper: false
+    // Theme used by Studio › Decoraciones for this clock's layers.
+    property string decorTheme: DecorBus.theme
     screen: modelData
     objectName: "desktopClock"
     readonly property bool editingOnScreen: settings.editorScreen === modelData
@@ -108,6 +111,12 @@ PanelWindow {
             y: face.y + clock.settings.backgroundY
             width: clock.settings.backgroundWidth || face.width
             height: clock.settings.backgroundHeight || face.height
+        }
+
+        DecorHost {
+            x: face.x; y: face.y; width: face.width; height: face.height
+            rotation: face.rotation
+            component: "clock"; placement: "back"; theme: clock.decorTheme; open: clock.visible
         }
 
         Item {
@@ -281,6 +290,12 @@ PanelWindow {
                 }
             }
         }
+        DecorHost {
+            x: face.x; y: face.y; width: face.width; height: face.height
+            rotation: face.rotation
+            component: "clock"; placement: "front"; theme: clock.decorTheme; open: clock.visible
+        }
+        FrameProbe { surface: "clock" }
 
         MouseArea {
             x: face.x; y: face.y; width: face.width; height: face.height

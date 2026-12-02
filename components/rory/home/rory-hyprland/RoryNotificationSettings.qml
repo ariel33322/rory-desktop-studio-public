@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "StudioStyle.js" as S
 
 StudioSection {
     id: editor
@@ -9,6 +10,8 @@ StudioSection {
     readonly property var options: studio.notificationOptions
     title: "Notificaciones de RoryBar"
     expanded: false
+    // The bell itself is shown or hidden from Studio › Barras › Iconos y módulos.
+    property bool showBarIcon: true
 
     Repeater {
         model: [["showIcon","Mostrar campana"],["receive","Recibir con Rory si no hay otro proveedor"],
@@ -16,6 +19,7 @@ StudioSection {
                 ["showMedia","Mostrar tarjeta multimedia"],["animate","Animar apertura y cierre"]]
         delegate: StudioToggle {
             required property var modelData
+            visible: modelData[0] !== "showIcon" || editor.showBarIcon
             text: modelData[1]
             checked: editor.options[modelData[0]]
             onToggled: editor.options[modelData[0]] = checked
@@ -25,7 +29,7 @@ StudioSection {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         text: "El receptor de Rory usa memoria de sesión. Si ya hay un proveedor, ese proveedor sigue recibiendo los avisos."
-        color: "#dbc1cf"
+        color: S.of(palette).legacy ? "#dbc1cf" : S.of(palette).muted
     }
     Repeater {
         model: [["panelWidth","Ancho (px)",280,540],["maxHeight","Altura máxima (px)",220,1000],

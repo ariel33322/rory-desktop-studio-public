@@ -17,5 +17,6 @@ PanelWindow {
     mask:Region {width:0;height:0}
     color:"transparent"
     visible:!!output && motion.particles.length>0
-    SakuraPetalField {anchors.fill:parent;motion:layer.motion}
+    property real intensity:1
+    SakuraPetalField {anchors.fill:parent;motion:layer.motion;intensity:layer.intensity}
 }

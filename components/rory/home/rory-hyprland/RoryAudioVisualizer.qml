@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "decor"
 
 Item {
     id: visualizer
@@ -39,4 +40,17 @@ Item {
             imageScale: visualizer.imageScale * visualizer.settings.visualizerScale
         }
     }
+    // Studio › Decoraciones: layers around the visualizer ring. They can react
+    // to the same CAVA level the visualizer draws.
+    DecorHost {
+        x: visualizer.centerX - visualizer.circleRadiusX
+        y: visualizer.centerY - visualizer.circleRadiusY
+        width: visualizer.circleRadiusX * 2
+        height: visualizer.circleRadiusY * 2
+        z: 6
+        component: "visualizer"
+        open: visualizer.visible
+        pointerEnabled: false
+    }
+    FrameProbe { surface: "wallpaper" }
 }

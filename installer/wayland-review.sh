@@ -28,7 +28,13 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
 export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
 export RORY_HOME="$trial/assistant" RORY_RUNTIME="$trial/ipc/core"
 export RORY_AVATAR_SOCK="$trial/ipc/avatar/control.sock" RORY_SECRETS_BACKEND=file
-unset HYPRLAND_INSTANCE_SIGNATURE
+# Keep the compositor instance so the phone can exercise its real Wayland
+# focus/IPC. All on-disk settings and Quickshell config paths stay private.
+: "${HYPRLAND_INSTANCE_SIGNATURE:?Open Ghostty inside the Hyprland session}"
+export CRIMSON_NOIR_START_HIDDEN=1
+unset CRIMSON_NOIR_DIR RORY_PHONE_SETTINGS RORY_STUDIO_SHELL RORY_DECOR_FILE
+export RORY_PHONE_SETTINGS="$HOME/rory-hyprland/.phone-settings.json"
+export RORY_STUDIO_SHELL="$HOME/rory-hyprland/shell.qml"
 for name in ${!RORY_@}; do
   case "$name" in RORY_*_API_KEY|RORY_CHAT_DEBUG|RORY_ELEVENLABS_URL) unset "$name";; esac
 done
@@ -48,8 +54,11 @@ qs -n -p "$HOME/crimson-noir/shell.qml" > "$RORY_HOME/crimson.log" 2>&1 &
 crimson=$!
 cleanup() { rory stop --all || true; kill "$studio" "$crimson" 2>/dev/null || true; wait "$studio" "$crimson" 2>/dev/null || true; }
 trap cleanup EXIT
+trap "exit 130" INT
+trap "exit 143" HUP TERM
+printf "%s\n" "$studio" "$crimson" > "$RORY_HOME/review-qs.pids"
 rory start
 rory chat open
-printf "%s\n" "Review shell. Offline simulation active. Use rory diagnose for shareable output. Type exit to close this review."
+printf "%s\n" "Review shell. Offline simulation active. Use rory diagnose for shareable output."   "Open only the isolated configurations. Type exit to stop the review."
 bash --noprofile --norc -i
 '

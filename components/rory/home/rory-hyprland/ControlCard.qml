@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import "RoryTheme.js" as Theme
+import "decor"
 
 Rectangle {
     id: card
@@ -35,6 +36,7 @@ Rectangle {
         Quickshell.execDetached(["systemsettings", module])
     }
     Rectangle { anchors.fill: parent; anchors.margins: 4; radius: 9; color: "transparent"; border.color: card.sakura ? "#64314c" : "#652032"; enabled: false }
+    DecorHost { anchors.fill: parent; component: card.isNotifications ? "notifications" : "panels"; placement: "back"; theme: card.theme; open: card.opening > .02; panelPulse: card.opening }
     Repeater {
         model: 4
         Image {
@@ -99,4 +101,6 @@ Rectangle {
     Component { id: batteryPage; BatteryPanel { theme: card.theme; services: card.services; onAdvanced: card.advanced("kcm_powerdevilprofilesconfig") } }
     Component { id: powerPage; PowerPanel { onDismissed: card.dismissed() } }
     Component { id: wallpaperPage; WallpaperPanel { settings: card.wallpaperSettings } }
+    DecorHost { anchors.fill: parent; z: 10; component: card.isNotifications ? "notifications" : "panels"; placement: "front"; theme: card.theme; open: card.opening > .02; panelPulse: card.opening }
+    FrameProbe { surface: card.isNotifications ? "notifications" : "panels" }
 }

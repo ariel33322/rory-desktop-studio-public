@@ -30,6 +30,40 @@ Item {
             sakuraPreviewRequested(targetScreen)
     }
     SakuraDecorationSettings {id:sakuraSettings;storagePath:studio.storagePath}
+    function resetSakuraDecoration(keys) {
+        let ok=true
+        const base=sakuraSettings.defaults()
+        for(const key of keys) ok=sakuraSettings.edit(key,base[key]) && ok
+        return ok
+    }
+    // RoryBar customization, edited from the "Barras" section.
+    readonly property var roryBarStyle:roryBarSettings.config
+    readonly property string roryBarStyleError:roryBarSettings.error
+    function editRoryBar(key,value){return roryBarSettings.edit(key,value)}
+    function editRoryBarColor(theme,key,value){return roryBarSettings.editColor(theme,key,value)}
+    function resetRoryBar(category,theme){return roryBarSettings.reset(category,theme)}
+    function applyRoryBarPreset(name){return roryBarSettings.applyPreset(name)}
+    RoryBarSettings {id:roryBarSettings;storagePath:studio.storagePath}
+    // Which bar the "Barras" editor shows. While RoryBar is selected there, the
+    // bar on the target screen stays visible so every change is seen live.
+    property string barsTarget:"rory"
+    readonly property bool roryBarPreview:page==="taskbars" && barsTarget==="rory"
+    signal roryBarReplayRequested(var output)
+    function replayRoryBar(){if(targetScreen)roryBarReplayRequested(targetScreen)}
+    // Crimson Noir phone, edited from the "Teléfono" section. The phone follows
+    // the shared document live; while the section is open it stays visible.
+    readonly property alias phone: phoneSettings
+    PhoneSettings {
+        id: phoneSettings
+        path: decodeURIComponent(String(studio.storagePath).replace(/^file:\/\//, "").replace(/[^/]*$/, "")) + ".phone-settings.json"
+        studioTheme: studio.roryBarTheme
+    }
+    // Studio › Decoraciones: component being decorated. While it is selected,
+    // the component stays visible (RoryBar shown, phone in preview).
+    property string decorTarget: "rorybar"
+    readonly property string decorPreview: page === "decorations" ? decorTarget : ""
+    readonly property bool phonePreview: page === "phone" || decorPreview === "phone" || decorPreview === "phoneLock"
+    onPhonePreviewChanged: phoneSettings.preview(phonePreview)
     property alias notificationOptions: notificationSettings
     Settings {
         id: notificationSettings
@@ -105,7 +139,11 @@ Item {
         {id:"clock",title:"Reloj"},
         {id:"wallpapers",title:"Fondos de pantalla"},
         {id:"associations",title:"Asociaciones de perfiles"},
-        {id:"taskbars",title:"Barra de tareas"},
+        {id:"taskbars",title:"Barras"},
+        {id:"phone",title:"Teléfono"},
+        {id:"decorations",title:"Decoraciones"},
+        {id:"performance",title:"Rendimiento"},
+        {id:"monitor",title:"Monitor del sistema"},
         {id:"settings",title:"Configuración de Studio"}
     ]
     Settings {
@@ -122,7 +160,21 @@ Item {
         audioManager.controller.finishPendingInputs()
         audioManager.controller.endTransaction()
     }
+    // Rory System Monitor. Independent of the Studio pages: it can stay open
+    // while Studio closes, and Studio's Escape does not close it.
+    property bool monitorOpen:false
+    function openMonitor(targetScreen, mode) {
+        if(page!=="" || clockSettings.editorOpen || wallpaperSettings.visualizerEditorOpen) close()
+        activeScreen=targetScreen || studio.targetScreen
+        if(mode==="compact" || mode==="full") monitorMode(mode)
+        monitorOpen=true
+    }
+    function closeMonitor() { monitorOpen=false }
+    function toggleMonitor(targetScreen) { if(monitorOpen)closeMonitor(); else openMonitor(targetScreen) }
+    property var monitorService:null
+    function monitorMode(mode) { if(monitorService)monitorService.settings.mode=mode }
     function open(destination,targetScreen) {
+        if(destination==="monitor") { openMonitor(targetScreen); return }
         finishInputs()
         wallpaperSettings.visualizerPointerEditMode=false
         page=""

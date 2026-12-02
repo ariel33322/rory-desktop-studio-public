@@ -7,6 +7,8 @@ import Quickshell.Networking
 import Quickshell.Wayland
 import "RoryTheme.js" as Theme
 import "SakuraDecoration.js" as Sakura
+import "RoryBarStyle.js" as Style
+import "decor"
 
 PanelWindow {
     id: bar
@@ -16,6 +18,82 @@ PanelWindow {
     property string theme:"crimson"
     property var sakuraConfig:Sakura.defaults()
     property var sakuraStudio:null
+    // Customization from Studio › Barras (defaults reproduce the original bar).
+    property var style:Style.defaults()
+    property var coverage:null
+    readonly property var customColors:style.colors?.[theme] ?? ({})
+    function paint(key,original,pink) {return customColors[key] || Theme.tone(theme,original,pink)}
+    function ms(value) {return style.animate ? Math.round(value/Math.max(.1,style.speed)) : 0}
+    readonly property int easeOut:({cubic:Easing.OutCubic,quint:Easing.OutQuint,sine:Easing.OutSine,back:Easing.OutBack,linear:Easing.Linear})[style.easing] ?? Easing.OutCubic
+    readonly property int easeIn:({cubic:Easing.InCubic,quint:Easing.InQuint,sine:Easing.InSine,back:Easing.InBack,linear:Easing.Linear})[style.easing] ?? Easing.InCubic
+    readonly property var backgroundStops:Style.stops(theme,customColors.background ?? "",style.opacity)
+    // Always visible (autohide off), unless a fullscreen or maximized window covers the output.
+    readonly property bool pinned:!style.autohide && !(style.hideFullscreen && !!coverage && coverage.isCovered(modelData?.name ?? "","rorybar"))
+    // Studio keeps the bar shown while it is being edited on this output.
+    readonly property bool previewing:(!!sakuraStudio?.roryBarPreview || sakuraStudio?.decorPreview==="rorybar") && sakuraStudio.targetScreen===modelData
+    readonly property bool holdOpen:pinned || previewing
+    onHoldOpenChanged:holdOpen ? showBar(false) : scheduleHide()
+    Component.onCompleted:if(holdOpen)showBar(false)
+    // Positions of the status items following style.order. Items keep their
+    // parent (reparenting would drop the Canvas texture of hidden glyphs).
+    readonly property real statusSpacing:narrow ? Math.round(style.statusSpacing * 3 / 8) : style.statusSpacing
+    readonly property var statusLayout: {
+        const items={network:networkButton,bluetooth:bluetoothButton,audio:audioButton,battery:batteryButton,
+            notifications:notificationButton,clock:clockBox,power:powerButton}
+        const order=(style.order ?? Style.statusModules).filter(id=>items[id])
+        for(const id of Style.statusModules) if(!order.includes(id))order.push(id)
+        const clockAt=order.indexOf("clock")
+        order.splice(clockAt>0 ? clockAt : 1,0,"separator")
+        items.separator=statusSeparator
+        const positions={}
+        let x=0, height=0
+        for(const id of order) {
+            const item=items[id]
+            positions[id]=x
+            if(!item.visible)continue
+            x+=item.width+statusSpacing
+            height=Math.max(height,item.height)
+        }
+        return {positions:positions,width:Math.max(0,x-statusSpacing),height:height}
+    }
+    // Staggered entrance of the status icons, measured in milliseconds.
+    property real iconWave:1e6
+    readonly property int iconDuration:ms(220)
+    function appearAt(slot) {
+        if(style.icons==="none" || iconDuration<=0)return 1
+        return Math.max(0,Math.min(1,(iconWave-slot*style.iconStagger)/iconDuration))
+    }
+    function slotOf(id) {return Math.max(0,(style.order ?? Style.statusModules).indexOf(id))}
+    NumberAnimation {id:iconIntro;target:bar;property:"iconWave";from:0;to:bar.iconDuration+bar.style.iconStagger*8;duration:bar.iconDuration+bar.style.iconStagger*8}
+    function replayIcons() {
+        if(style.icons==="none" || iconDuration<=0){iconWave=1e6;return}
+        iconWave=0
+        iconIntro.restart()
+    }
+    // Studio › Barras › "Probar animación".
+    function replayReveal() {
+        if(controls.visible)closePanel()
+        reveal.stop();conceal.stop();hideDelay.stop()
+        sakuraMotion.stop()
+        bodyProgress=0;gardenProgress=0;requestedVisible=false
+        replayTimer.restart()
+    }
+    Timer {id:replayTimer;interval:180;onTriggered:{bar.showBar();bar.scheduleHide()}}
+    Connections {
+        target:bar.sakuraStudio
+        ignoreUnknownSignals:true
+        function onRoryBarReplayRequested(output) {if(output===bar.modelData)bar.replayReveal()}
+    }
+    Connections {
+        target:bar.monitor
+        ignoreUnknownSignals:true
+        function onActiveWorkspaceChanged() {
+            if(!bar.style.flashOnWorkspace || bar.holdOpen || bar.pointerInBar)return
+            bar.showBar(false)
+            previewHold.interval=1100
+            previewHold.restart()
+        }
+    }
     property var notificationOptions: null
     property var notificationSource: null
     readonly property bool notificationPage: activePage === "notifications"
@@ -58,10 +136,16 @@ PanelWindow {
         return Math.max(0,Math.min(narrow ? .71*sakuraConfig.size : .88*sakuraConfig.size,
             width*.46/item.width,room/item.height))
     }
-    SakuraMotion {id:sakuraMotion;config:bar.sakuraConfig;origins:()=>bar.petalOrigins()}
+    // Performance profiles may lower the number of falling petals at runtime;
+    // the saved Sakura settings are never modified.
+    readonly property var effectiveSakura: DecorBus.perf.legacyPetals >= 1 && !DecorBus.perf.pauseAll ? sakuraConfig
+        : Object.assign({},sakuraConfig,{count:Math.round(sakuraConfig.count*DecorBus.perf.legacyPetals),
+            animation:sakuraConfig.animation && !DecorBus.perf.pauseAll})
+    SakuraMotion {id:sakuraMotion;config:bar.effectiveSakura;origins:()=>bar.petalOrigins()}
     Loader {
         active:bar.useSakura && sakuraMotion.particles.length>0
-        Component.onCompleted:setSource("SakuraPetalLayer.qml",{output:Qt.binding(()=>bar.modelData),motion:sakuraMotion})
+        Component.onCompleted:setSource("SakuraPetalLayer.qml",{output:Qt.binding(()=>bar.modelData),motion:sakuraMotion,
+            intensity:Qt.binding(()=>bar.sakuraConfig.intensity ?? 1)})
     }
     Timer {id:previewHold;onTriggered:bar.scheduleHide()}
     function tone(original,pink) {return Theme.tone(theme,original,pink)}
@@ -89,7 +173,7 @@ PanelWindow {
     screen: modelData
     anchors { top: true; left: true; right: true }
     implicitHeight: bodyHeight + 12 + decorationHeight
-    exclusiveZone: 0
+    exclusiveZone: pinned && style.reserveSpace ? bodyHeight + 14 : 0
     color: "transparent"
     WlrLayershell.namespace: "rory-bar"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -97,7 +181,7 @@ PanelWindow {
 
     mask: Region {
         width: bar.width
-        height: 2
+        height: bar.style.sensor
         Region {
             x: frame.x
             y: 0
@@ -106,7 +190,9 @@ PanelWindow {
         }
     }
 
-    readonly property int bodyHeight: narrow ? 40 : 44
+    readonly property int bodyHeight: narrow ? style.height - 4 : style.height
+    readonly property real sideMargin: narrow ? Math.round(style.sideMargin * 14 / 24) : style.sideMargin
+    readonly property real contentPadding: narrow ? Math.round(style.padding * 30 / 42) : style.padding
     readonly property real vineScale: narrow ? 0.55 : 0.72
     readonly property int decorationHeight: Math.ceil(182 * vineScale)
     property real bodyProgress: 0
@@ -117,9 +203,15 @@ PanelWindow {
             .some(button => button.hovered || button.pressed)
 
     onPointerInBarChanged: {
-        if (pointerInBar) showBar()
-        else scheduleHide()
+        if (pointerInBar) {
+            if (requestedVisible || style.revealDelay <= 0) showBar()
+            else revealDelay.restart()
+        } else {
+            revealDelay.stop()
+            scheduleHide()
+        }
     }
+    Timer { id: revealDelay; interval: bar.style.revealDelay; onTriggered: if (bar.pointerInBar) bar.showBar() }
 
     function showBar(animate) {
         hideDelay.stop()
@@ -128,16 +220,17 @@ PanelWindow {
         requestedVisible = true
         conceal.stop()
         reveal.restart()
+        if(fromHidden && animate!==false)replayIcons()
         if(useSakura && fromHidden && animate!==false)sakuraMotion.start()
     }
 
     function scheduleHide() {
-        if (!pointerInBar && !controls.visible && !crimsonOnOutput && !previewHold.running) hideDelay.restart()
+        if (!pointerInBar && !controls.visible && !crimsonOnOutput && !previewHold.running && !holdOpen) hideDelay.restart()
         else hideDelay.stop()
     }
 
     function hideBar() {
-        if (controls.visible || crimsonOnOutput || previewHold.running) return
+        if (controls.visible || crimsonOnOutput || previewHold.running || holdOpen) return
         sakuraMotion.stop()
         requestedVisible = false
         reveal.stop()
@@ -153,12 +246,12 @@ PanelWindow {
     Item {
         id: edgeSensor
         width: bar.width
-        height: 2
+        height: bar.style.sensor
     }
 
     Timer {
         id: hideDelay
-        interval: 380
+        interval: bar.style.hideDelay
         onTriggered: {
             if (!bar.pointerInBar && !controls.visible && !bar.crimsonOnOutput) bar.hideBar()
         }
@@ -170,16 +263,16 @@ PanelWindow {
             target: bar
             property: "bodyProgress"
             to: 1
-            duration: 210
-            easing.type: Easing.OutCubic
+            duration: bar.ms(bar.style.openMs)
+            easing.type: bar.easeOut
         }
         SequentialAnimation {
-            PauseAnimation { duration: 85 }
+            PauseAnimation { duration: bar.ms(85) }
             NumberAnimation {
                 target: bar
                 property: "gardenProgress"
                 to: 1
-                duration: 390
+                duration: bar.style.ornamentGrowth ? bar.ms(bar.style.ornamentMs) : 0
                 easing.type: Easing.InOutSine
             }
         }
@@ -191,15 +284,15 @@ PanelWindow {
             target: bar
             property: "gardenProgress"
             to: 0
-            duration: 250
+            duration: bar.style.ornamentGrowth ? bar.ms(bar.style.ornamentMs * 250 / 390) : 0
             easing.type: Easing.InOutSine
         }
         NumberAnimation {
             target: bar
             property: "bodyProgress"
             to: 0
-            duration: 160
-            easing.type: Easing.InCubic
+            duration: bar.ms(bar.style.closeMs)
+            easing.type: bar.easeIn
         }
     }
 
@@ -241,35 +334,50 @@ PanelWindow {
 
     Rectangle {
         id: frame
-        x: bar.narrow ? 14 : 24
-        y: -height - 4 + (height + 14) * bar.bodyProgress
+        x: Math.min(bar.sideMargin, Math.max(0, (bar.width - 240) / 2))
+        y: 10 - (height + 14) * bar.style.offset * (1 - bar.bodyProgress)
         width: bar.width - 2 * x
         height: bar.bodyHeight
         visible: bar.bodyProgress > 0
+        opacity: 1 - bar.style.fade * (1 - bar.bodyProgress)
 
         HoverHandler {
             id: bodyHover
-            margin: 10
+            margin: bar.style.keepMargin
             blocking: false
             enabled: bar.bodyProgress > 0
         }
-        radius: 10
-        border.color: bar.tone("#b1162e","#FF5B9A")
+        // Studio › Decoraciones: layers behind the bar content.
+        DecorHost {
+            id: decorBack
+            anchors.fill: parent
+            component: "rorybar"
+            placement: "back"
+            theme: bar.theme
+            open: bar.requestedVisible
+            panelPulse: bar.panelProgress
+        }
+        radius: bar.style.radius
+        border.width: bar.style.borderWidth
+        border.color: bar.paint("border","#b1162e","#FF5B9A")
         gradient: Gradient {
-            GradientStop { position: 0; color: bar.tone("#ea11090e","#EA120B14") }
-            GradientStop { position: 0.5; color: bar.tone("#e80c090d","#E825101E") }
-            GradientStop { position: 1; color: bar.tone("#f012090e","#F0120B14") }
+            GradientStop { position: 0; color: bar.backgroundStops[0] }
+            GradientStop { position: 0.5; color: bar.backgroundStops[1] }
+            GradientStop { position: 1; color: bar.backgroundStops[2] }
         }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: 3
-            radius: 7
+            radius: Math.max(0, bar.style.radius - 3)
             color: "transparent"
-            border.color: bar.tone("#810f25","#F02F7E")
+            visible: bar.style.innerBorder
+            border.color: bar.paint("innerBorder","#810f25","#F02F7E")
         }
 
         Image {
+            visible: bar.style.corners
+            opacity: bar.style.ornaments
             x: -12
             y: -6
             height: parent.height + 12
@@ -286,12 +394,14 @@ PanelWindow {
             width: height * 86 / 108
             source: Theme.art(bar.theme,"floral-corner")
             mirror: true
+            visible: bar.style.corners
+            opacity: bar.style.ornaments
             enabled: false
         }
 
         Item {
             anchors.fill: parent
-            anchors.leftMargin: bar.narrow ? 30 : 42
+            anchors.leftMargin: bar.contentPadding
             anchors.rightMargin: anchors.leftMargin
             enabled: bar.bodyProgress >= 0.99 && bar.requestedVisible
 
@@ -304,10 +414,11 @@ PanelWindow {
 
                 Flickable {
                     id: workspaceStrip
+                    visible: bar.style.showWorkspaces
                     Layout.preferredWidth: Math.min(parent.width, workspaceRow.width)
                     Layout.maximumWidth: Math.max(50, Math.min(280, bar.width * 0.24))
                     Layout.minimumWidth: Math.min(workspaceRow.width, 44)
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: bar.style.workspaceSize
                     contentWidth: workspaceRow.width
                     contentHeight: height
                     flickableDirection: Flickable.HorizontalFlick
@@ -317,7 +428,7 @@ PanelWindow {
 
                     Row {
                         id: workspaceRow
-                        spacing: 7
+                        spacing: bar.style.workspaceSpacing
                         Repeater {
                             model: bar.workspaces
                             RoryButton {
@@ -325,12 +436,17 @@ PanelWindow {
                                 required property var modelData
                                 text: modelData.name
                                 workspaceStyle: true
-                                height: 28
-                                width: Math.max(implicitWidth, 36)
-                                textSize: 15
+                                height: bar.style.workspaceSize
+                                width: Math.max(implicitWidth, bar.style.workspaceSize + 8)
+                                textSize: bar.style.workspaceText
+                                hoverFill: bar.paint("hover","#34212a","#422238")
+                                workspaceSelectedFill: bar.paint("selected","#a4142a","#9D215B")
+                                accentBorder: bar.paint("selectedBorder","#ba4255","#FF5B9A")
+                                colorMs: bar.style.hoverAnimation ? bar.style.hoverMs : 0
+                                hoverScale: bar.style.hoverScale
                                 selected: modelData.active
                                 hint: "Espacio " + modelData.name
-                                ink: modelData.urgent ? bar.tone("#ff94ab","#FF9DC3") : bar.tone("#f4e8eb","#F7C7DA")
+                                ink: modelData.urgent ? bar.tone("#ff94ab","#FF9DC3") : bar.paint("text","#f4e8eb","#F7C7DA")
                                 onClicked: modelData.activate()
                             }
                         }
@@ -340,7 +456,7 @@ PanelWindow {
                 Rectangle {
                     Layout.preferredWidth: 1
                     Layout.preferredHeight: 18
-                    visible: bar.workspaces.length > 0 && bar.width >= 560
+                    visible: bar.style.showSeparators && bar.style.showWorkspaces && bar.workspaces.length > 0 && bar.width >= 560
                     color: bar.tone("#532332","#873556")
                 }
 
@@ -348,7 +464,7 @@ PanelWindow {
                     id: activeIcon
                     Layout.preferredWidth: 18
                     Layout.preferredHeight: 18
-                    visible: !!bar.activeWindow && bar.width >= 560 && status === Image.Ready
+                    visible: bar.style.showWindowIcon && !!bar.activeWindow && bar.width >= 560 && status === Image.Ready
                     source: bar.activeWindow ? bar.windowIcon : ""
                     sourceSize.width: 24
                     sourceSize.height: 24
@@ -358,11 +474,12 @@ PanelWindow {
                 Text {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
+                    opacity: bar.style.showWindowTitle ? 1 : 0
                     text: !bar.monitor?.activeWorkspace && !bar.workspaces.length ? "Espacios no disponibles"
                         : bar.activeWindow?.title || "Escritorio"
-                    color: bar.activeWindow ? bar.tone("#f4edef","#F7C7DA") : bar.tone("#a9949c","#C694AF")
+                    color: bar.activeWindow ? bar.paint("text","#f4edef","#F7C7DA") : bar.tone("#a9949c","#C694AF")
                     textFormat: Text.PlainText
-                    font.pixelSize: 14
+                    font.pixelSize: bar.style.titleSize
                     elide: Text.ElideRight
                 }
             }
@@ -378,7 +495,8 @@ PanelWindow {
                 source: Theme.art(bar.theme,"floral-center")
                 fillMode: Image.PreserveAspectFit
                 sourceSize.width: Math.max(1, Math.ceil(width))
-                visible: width >= 54
+                visible: bar.style.showOrnament && width >= 54
+                opacity: bar.style.ornaments
                 enabled: false
             }
 
@@ -389,44 +507,70 @@ PanelWindow {
                 height: statusRow.height
 
                 MouseArea {
-                    x:statusRow.x+networkButton.x
+                    readonly property var span: {
+                        const items=[networkButton,bluetoothButton,audioButton]
+                            .filter(item=>item.visible && ["auto","center"].includes(bar.style.actions[item.page]))
+                        if(!items.length)return Qt.rect(0,0,0,0)
+                        const left=Math.min(...items.map(item=>item.x)), right=Math.max(...items.map(item=>item.x+item.width))
+                        return Qt.rect(left,0,right-left,0)
+                    }
+                    x:statusRow.x+span.x
                     y:statusRow.y
-                    width:audioButton.x+audioButton.width-networkButton.x
+                    width:span.width
                     height:statusRow.height
-                    enabled:!!bar.crimsonConfig?.enabled && !!bar.crimson && !bar.crimsonOnOutput
+                    enabled:span.width>0 && !!bar.crimsonConfig?.enabled && !!bar.crimson && !bar.crimsonOnOutput
                     acceptedButtons:Qt.LeftButton
                     onClicked:bar.openCrimson()
                 }
 
-                Row {
+                Item {
                     id: statusRow
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: bar.narrow ? 3 : 8
+                    width: bar.statusLayout.width
+                    height: bar.statusLayout.height
 
                     component StatusButton: RoryButton {
+                        id: statusButton
+                        required property string module
+                        readonly property real appear: bar.appearAt(bar.slotOf(module))
                         theme:bar.theme
                         flat: true
-                        implicitWidth: 34
-                        implicitHeight: 32
-                        glyphSize: 21
-                        glyphInk: glyphOff ? bar.tone("#88606b","#97637F") : bar.tone("#ff6676","#FF9DC3")
+                        x: bar.statusLayout.positions[module] ?? 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        implicitWidth: bar.style.buttonSize
+                        implicitHeight: Math.max(32, bar.style.iconSize + 11)
+                        glyphSize: bar.style.iconSize
+                        glyphInk: glyphOff ? bar.tone("#88606b","#97637F") : bar.paint("icon","#ff6676","#FF9DC3")
+                        hoverFill: bar.paint("hover","#34212a","#422238")
+                        selectedFill: bar.paint("selected","#421725","#5A2142")
+                        accentBorder: bar.paint("selectedBorder","#ba4255","#FF5B9A")
+                        colorMs: bar.style.hoverAnimation ? bar.style.hoverMs : 0
+                        hoverScale: bar.style.hoverScale
+                        opacity: appear
+                        transform: [
+                            Translate { y: bar.style.icons === "rise" ? (1 - statusButton.appear) * 8 : 0 },
+                            Scale {
+                                origin.x: statusButton.width / 2; origin.y: statusButton.height / 2
+                                xScale: bar.style.icons === "pop" ? .55 + .45 * statusButton.appear : 1
+                                yScale: xScale
+                            }
+                        ]
+                        onClicked: bar.activate(module, statusButton)
+                        onHoveredChanged: bar.hoverIntent(statusButton, hovered)
                     }
 
                     component SystemIndicator: StatusButton {
-                        id: indicator
                         required property string page
-                        opacity:bar.crimsonOnOutput ? 0 : 1
+                        module: page
+                        opacity:(bar.crimsonOnOutput ? 0 : 1) * appear
                         enabled:!bar.crimsonOnOutput
-                        onClicked: {
-                            if(bar.crimsonConfig?.enabled && bar.crimson)bar.openCrimson()
-                            else bar.showPage(page,indicator)
-                        }
                     }
 
                     SystemIndicator {
                         id: networkButton
                         page:"network"
+                        visible: bar.style.showNetwork
                         glyph: bar.wiredConnection ? "ethernet" : "network"
                         glyphOff: !bar.networkConnected
                         hint: "Red: " + bar.services.networkLabel + (bar.crimsonConfig?.enabled ? " · Clic: Centro de control" : "")
@@ -436,9 +580,11 @@ PanelWindow {
                     SystemIndicator {
                         id: bluetoothButton
                         page:"bluetooth"
+                        visible: bar.style.showBluetooth
                         glyph: "bluetooth"
                         glyphOff: !bar.services.adapter?.enabled
-                        glyphInk: glyphOff ? bar.tone("#88606b","#97637F")
+                        glyphInk: glyphOff ? bar.tone("#88606b","#97637F") : bar.customColors.icon
+                            ? bar.customColors.icon
                             : bar.services.bluetoothConnections.length ? bar.tone("#f0788b","#FF5B9A") : bar.tone("#e44e62","#F02F7E")
                         hint: bar.services.bluetoothLabel + (bar.crimsonConfig?.enabled ? " · Clic: Centro de control" : "")
                         selected: controls.visible && bar.activePage === "bluetooth"
@@ -447,7 +593,17 @@ PanelWindow {
                     SystemIndicator {
                         id: audioButton
                         page:"audio"
+                        visible: bar.style.showAudio
                         objectName:"roryBarAudioIndicator"
+                        WheelHandler {
+                            enabled: bar.style.audioWheel && !!bar.services.audio
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: event => {
+                                const audio = bar.services.audio
+                                if (audio && event.angleDelta.y !== 0)
+                                    audio.volume = Math.max(0, Math.min(1, audio.volume + Math.sign(event.angleDelta.y) * .05))
+                            }
+                        }
                         glyph: "audio"
                         glyphLevel: bar.services.audio?.volume ?? 0
                         glyphOff: !bar.services.audio || bar.services.audio.muted
@@ -458,29 +614,30 @@ PanelWindow {
 
                     StatusButton {
                         id: batteryButton
+                        module: "battery"
+                        visible: bar.style.showBattery
                         objectName: "roryBarBatteryIndicator"
                         glyph: "battery"
                         glyphLevel: bar.services.charge / 100
                         glyphOff: bar.services.charge < 0
                         glyphCharging: bar.services.batteryState === "Cargando"
-                        glyphInk: glyphOff ? bar.tone("#88606b","#97637F") : bar.services.charge <= 20 ? bar.tone("#f68e9e","#FFC3DD") : bar.tone("#ff6676","#FF9DC3")
+                        glyphInk: glyphOff ? bar.tone("#88606b","#97637F") : bar.services.charge <= 20 ? bar.tone("#f68e9e","#FFC3DD") : bar.paint("icon","#ff6676","#FF9DC3")
                         hint: bar.services.batteryState + (bar.services.charge >= 0 ? ", " + bar.services.charge + " %" : "")
-                        onClicked: bar.showPage("battery", batteryButton)
                         selected: controls.visible && bar.activePage === "battery"
                     }
 
                     StatusButton {
                         id: notificationButton
+                        module: "notifications"
                         objectName: "roryBarNotificationIndicator"
                         visible: !!bar.notificationOptions && bar.notificationOptions.showIcon
                         selected: controls.visible && bar.notificationPage
                         tooltipEnabled: false
                         hint: bar.notificationOptions?.quiet ? "Notificaciones, No molestar activo" : "Notificaciones"
-                        onClicked: bar.showPage("notifications", notificationButton)
                         contentItem: Item {
                             SakuraIcon {
                                 anchors.centerIn: parent
-                                width: 21; height: 21
+                                width: bar.style.iconSize; height: bar.style.iconSize
                                 kind: "dnd"
                                 usable: !bar.notificationOptions?.quiet
                                 selected: notificationButton.selected
@@ -495,42 +652,116 @@ PanelWindow {
                     }
 
                     Rectangle {
+                        id: statusSeparator
+                        x: bar.statusLayout.positions.separator ?? 0
                         width: 1
                         height: 27
+                        visible: bar.style.showSeparators && bar.style.showClock
                         anchors.verticalCenter: parent.verticalCenter
-                        color: bar.tone("#a01a30","#F02F7E")
+                        color: bar.paint("innerBorder","#a01a30","#F02F7E")
                     }
 
-                    Column {
+                    Item {
+                        id: clockBox
+                        x: bar.statusLayout.positions.clock ?? 0
+                        readonly property real appear: bar.appearAt(bar.slotOf("clock"))
+                        visible: bar.style.showClock
+                        opacity: appear
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(dateLabel.implicitWidth, timeLabel.implicitWidth) + (bar.narrow ? 6 : 25)
-                        Text {
-                            id: timeLabel
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: Qt.formatTime(bar.services.now, "HH:mm")
-                            color: bar.tone("#f4e8eb","#F7C7DA")
-                            font.pixelSize: 17
-                            font.weight: Font.Medium
+                        width: clockColumn.width
+                        height: clockColumn.height
+                        transform: Translate { y: bar.style.icons === "rise" ? (1 - clockBox.appear) * 8 : 0 }
+                        Column {
+                            id: clockColumn
+                            width: Math.max(dateLabel.visible ? dateLabel.implicitWidth : 0, timeLabel.implicitWidth) + (bar.narrow ? 6 : 25)
+                            Text {
+                                id: timeLabel
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: Qt.formatTime(bar.services.now, "HH:mm")
+                                color: bar.paint("text","#f4e8eb","#F7C7DA")
+                                font.pixelSize: bar.style.clockSize
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                id: dateLabel
+                                visible: bar.style.showDate
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: bar.locale.toString(bar.services.now, "ddd d MMM")
+                                color: bar.tone("#c5aeb8","#E8A9C6")
+                                font.pixelSize: bar.style.dateSize
+                            }
                         }
-                        Text {
-                            id: dateLabel
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: bar.locale.toString(bar.services.now, "ddd d MMM")
-                            color: bar.tone("#c5aeb8","#E8A9C6")
-                            font.pixelSize: 10
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: bar.style.actions.clock !== "none" && !!bar.crimsonConfig?.enabled && !!bar.crimson
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: bar.activate("clock", clockBox)
                         }
                     }
 
                     StatusButton {
                         id: powerButton
+                        module: "power"
+                        visible: bar.style.showPower
                         glyph: "power"
                         hint: "Menú de energía"
-                        glyphInk: bar.tone("#ff566b","#FF5B9A")
+                        glyphInk: bar.customColors.icon || bar.tone("#ff566b","#FF5B9A")
                         selected: controls.visible && bar.activePage === "power"
-                        onClicked: bar.showPage("power", powerButton)
                     }
                 }
             }
+        }
+        // Studio › Decoraciones: layers above the bar content (clicks pass through).
+        DecorHost {
+            id: decorFront
+            anchors.fill: parent
+            z: 10
+            component: "rorybar"
+            placement: "front"
+            theme: bar.theme
+            open: bar.requestedVisible
+            panelPulse: bar.panelProgress
+        }
+        FrameProbe { surface: "rory-bar" }
+    }
+
+    // Click actions per module (Studio › Barras › Iconos y módulos).
+    function activate(module, item) {
+        hoverOpen.stop()
+        const action = style.actions[module] ?? "auto"
+        const centerReady = !!crimsonConfig?.enabled && !!crimson
+        if (action === "none") return
+        if (action === "monitor") {
+            if (sakuraStudio && sakuraStudio.toggleMonitor) sakuraStudio.toggleMonitor(modelData)
+            return
+        }
+        if (action === "mute") {
+            if (services.audio) services.audio.muted = !services.audio.muted
+            return
+        }
+        if (action === "center" || (action === "auto" && centerReady)) {
+            if (centerReady) openCrimson()
+            else if (module !== "clock") showPage(module, item)
+            return
+        }
+        if (module !== "clock") showPage(module, item)
+    }
+    property var hoverTarget: null
+    function hoverIntent(item, hovered) {
+        if (!style.hoverOpen || !hovered) { if (hoverTarget === item) hoverOpen.stop(); return }
+        hoverTarget = item
+        hoverOpen.restart()
+    }
+    Timer {
+        id: hoverOpen
+        interval: bar.style.hoverOpenDelay
+        onTriggered: {
+            const item = bar.hoverTarget
+            if (!item || !item.hovered || !item.visible || !item.enabled) return
+            const action = bar.style.actions[item.module] ?? "auto"
+            if (action === "none" || action === "mute" || action === "monitor") return
+            if (controls.visible && bar.activePage === item.module) return
+            bar.activate(item.module, item)
         }
     }
 
@@ -540,6 +771,7 @@ PanelWindow {
         x: frame.x + 14
         y: frame.y + frame.height - 2
         growth: bar.useSakura ? 0 : bar.gardenProgress
+        opacity: bar.style.ornaments
         scale: bar.vineScale
         transformOrigin: Item.TopLeft
     }
@@ -551,6 +783,7 @@ PanelWindow {
         y: frame.y + frame.height - 2
         reflected: true
         growth: bar.useSakura ? 0 : Math.max(0, Math.min(1, (bar.gardenProgress - 0.10) / 0.90))
+        opacity: bar.style.ornaments
         scale: bar.vineScale
         transformOrigin: Item.TopRight
     }
@@ -558,6 +791,8 @@ PanelWindow {
     SakuraBranch {
         id:leftSakura
         rightBranch:false
+        density:bar.sakuraConfig.flowers ?? 1
+        intensity:bar.sakuraConfig.intensity ?? 1
         growth:bar.useSakura ? bar.branchGrowth : 0
         sway:sakuraMotion.shake*bar.sakuraConfig.shake*.92
         scale:bar.branchScale(leftSakura,bar.sakuraConfig.leftY)
@@ -569,6 +804,8 @@ PanelWindow {
     SakuraBranch {
         id:rightSakura
         rightBranch:true
+        density:bar.sakuraConfig.flowers ?? 1
+        intensity:bar.sakuraConfig.intensity ?? 1
         growth:bar.useSakura ? bar.branchGrowth : 0
         sway:-sakuraMotion.shake*bar.sakuraConfig.shake*.65
         scale:bar.branchScale(rightSakura,bar.sakuraConfig.rightY)
@@ -579,7 +816,7 @@ PanelWindow {
     }
 
     function panelDuration(opening) {
-        if (!notificationPage) return opening ? 170 : 140
+        if (!notificationPage) return opening ? style.panelOpenMs : style.panelCloseMs
         if (notificationOptions?.animate === false) return 0
         return Math.min(500,Math.max(0,opening ? (notificationOptions?.openMs ?? 170) : (notificationOptions?.closeMs ?? 140)))
     }
@@ -621,7 +858,11 @@ PanelWindow {
         }
         onVisibleChanged: {
             if (visible) bar.showBar()
-            else { panelGrab.active = false; bar.scheduleHide() }
+            else {
+                panelGrab.active = false
+                if (bar.style.afterPanel === "immediate" && !bar.pointerInBar && !bar.holdOpen && !bar.crimsonOnOutput) bar.hideBar()
+                else bar.scheduleHide()
+            }
         }
         onBackingWindowVisibleChanged: {
             if (backingWindowVisible) Qt.callLater(() => {

@@ -4,8 +4,8 @@ set -eu
 project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 test_dir=$(mktemp -d /tmp/rory-clock-tests.XXXXXX)
 trap 'rm -rf "$test_dir"' EXIT HUP INT TERM
-cp "$project/ClockOutlineText.qml" "$project/ClockPointerEdit.qml" "$project/ClockSettings.qml" "$project/ClockProfileManager.qml" "$project/StudioProfiles.js" "$project/WallpaperIdentity.js" "$test_dir/"
-for component in StudioProfileBar StudioCombo StudioField StudioButton StudioToolButton StudioMenu StudioMenuItem StudioColorEditor StudioSection VisualizerSlider; do
+cp "$project/ClockOutlineText.qml" "$project/ClockPointerEdit.qml" "$project/ClockSettings.qml" "$project/ClockProfileManager.qml" "$project/StudioProfiles.js" "$project/WallpaperIdentity.js" "$project/StudioStyle.js" "$project/StudioIcons.js" "$test_dir/"
+for component in StudioProfileBar StudioCombo StudioField StudioButton StudioToolButton StudioMenu StudioMenuItem StudioColorEditor StudioSection VisualizerSlider StudioIcon; do
     cp "$project/$component.qml" "$test_dir/"
 done
 cp "$project/tests/tst_clock.qml" "$test_dir/"

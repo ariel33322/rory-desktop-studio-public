@@ -53,3 +53,7 @@ python3 install.py desinstalar
 Cierra Studio con el gestor de tu sesión si está abierto. La desinstalación retira los archivos administrados y conserva datos personales y modelos descargados. [Detalles](MANUAL.md#instalación-y-recuperación).
 
 Antes de usar el catálogo o la generación externa, selecciona un modo en línea y activa el consentimiento explícito de ese proveedor. Guardar una clave no autoriza el envío. [Datos enviados y condiciones](../PRIVACY.md).
+
+Para usar el teléfono, inicia `qs -n -d -p "$HOME/crimson-noir/shell.qml"` y abre
+`qs ipc -p "$HOME/crimson-noir/shell.qml" call crimsonNoir open`.
+[Prueba aislada de Studio y Crimson desde Ghostty](../WAYLAND-REVIEW.md).

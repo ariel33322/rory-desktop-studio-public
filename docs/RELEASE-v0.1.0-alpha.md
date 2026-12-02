@@ -13,3 +13,9 @@ First combined distribution proposal. Install Studio and Crimson Noir, Assistant
 Use the [quick guide](en/QUICKSTART.md), read the [known issues](KNOWN-ISSUES.md) and report reproducible issues with test data. Acer benchmarks describe development; Wayland compatibility still needs validation on each setup.
 
 [Demostración de instalación aislada e inferencia offline / Isolated install and offline inference demo](DEMO.md)
+
+## Actualización del escritorio / Desktop refresh
+
+El candidato vigente incorpora Studio y Crimson Noir de los árboles locales. Incluye el monitor, el editor de decoraciones, el teléfono y su organizador. Los perfiles, iconos de terceros y otros recursos personales se aportan por separado.
+
+The current candidate includes Studio and Crimson Noir from the current local sources, including the monitor, decoration editor, phone and organizer. Profiles, third-party icons and other personal assets are supplied separately.

@@ -7,3 +7,4 @@
 - Motor VRM con importación local y recursos personales separados de Git.
 - Defaults portables para CPU y modo local, instalación de motores con sumas fijadas y documentación bilingüe.
 - Cierre del destino de la clave de ElevenLabs al endpoint oficial y redacción antes de extraer errores.
+- Migra Studio y Crimson Noir al código local vigente, incluido monitor, teléfono y organizador. Separa el arte y los perfiles de usuario y corrige dependencias ausentes del dock independiente.

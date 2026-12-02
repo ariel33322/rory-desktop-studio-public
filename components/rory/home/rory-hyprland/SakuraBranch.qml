@@ -1,12 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
+import QtQuick.Effects
+import "SakuraDecoration.js" as Sakura
 
 Item {
     id:branch
     required property bool rightBranch
     required property real growth
     required property real sway
+    // Share of blossoms shown (1 = all) and color intensity (1 = original).
+    property real density:1
+    property real intensity:1
+    layer.enabled:intensity!==1 && visible
+    layer.effect:MultiEffect {saturation:Math.max(-1,Math.min(1,branch.intensity-1));brightness:(branch.intensity-1)*.12}
     width:rightBranch ? 174 : 226
     height:rightBranch ? 78 : 104
     enabled:false
@@ -87,7 +94,7 @@ Item {
             width:8;height:13;x:modelData[0]-width/2;y:modelData[1]-height
             rotation:modelData[2]
             transformOrigin:Item.Bottom
-            source:"art/sakura-floral-leaf.svg"
+            source:"assets/sakura-floral-leaf.svg"
             opacity:branch.phase(.42,.35)*.45
             visible:opacity>0
         }
@@ -116,9 +123,9 @@ Item {
             scale:.53+.47*bloom
             opacity:bloom*(index%4===1 ? .77 : 1)
             mirror:index%3===0
-            source:"art/sakura-blossom.svg"
+            source:"assets/sakura-blossom.svg"
             sourceSize:Qt.size(Math.ceil(modelData[2]*2),Math.ceil(modelData[2]*2))
-            visible:bloom>0
+            visible:bloom>0 && Sakura.keepsFlower(index,branch.density)
         }
     }
 }

@@ -107,3 +107,12 @@ Thumbs.db
 /.studio-associations.ini.*
 /.studio-settings.ini
 /.studio-settings.ini.*
+
+# Runtime state and user imports
+.rory-decor.json
+.rory-decor.json.*
+decor-assets/
+.phone-settings.json
+.phone-settings.json.*
+.phone-organization.json
+.phone-layout.json

@@ -2,19 +2,28 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "StudioStyle.js" as S
 ColumnLayout {
  id:panel
  required property var controller
  required property var settings
- Label {Layout.fillWidth:true;text:"Audio global";color:"#eadce5";font.pixelSize:19;font.bold:true}
- Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#c4aeb9";text:"Una fuente CAVA / PipeWire para todas las capas. La reacción y las animaciones de cada capa se editan en su inspector."}
+ readonly property var ui:S.of(palette)
+ spacing:10
+ Label {Layout.fillWidth:true;text:"Audio global";color:panel.ui.legacy ? "#eadce5" : panel.ui.strong;font.pixelSize:19;font.bold:true}
+ Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:panel.ui.legacy ? "#c4aeb9" : panel.ui.muted;font.pixelSize:12;text:"Una fuente CAVA / PipeWire para todas las capas. La reacción y las animaciones de cada capa se editan en su inspector."}
+ StudioCaption {text:"Esencial"}
  StudioToggle {objectName:"visualizerVisibility";text:"Visualizador visible en este fondo";checked:panel.settings.effectiveVisualizerEnabled;onToggled:panel.settings.setVisualizerVisibility(checked)}
  StudioToggle {objectName:"visualizerTestMode";text:"Prueba sin audio real";checked:panel.settings.visualizerTestMode;onToggled:panel.controller.setValue("visualizerTestMode",checked)}
- Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;text:panel.settings.visualizerStatus || "Esperando datos de la fuente compartida";color:"#d2abbc";font.pixelSize:12}
+ RowLayout {Layout.fillWidth:true;spacing:8
+  Rectangle {visible:!panel.ui.legacy;implicitWidth:8;implicitHeight:8;radius:4;color:panel.settings.visualizerStatus ? panel.ui.accent : panel.ui.none}
+  Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;text:panel.settings.visualizerStatus || "Esperando datos de la fuente compartida";color:panel.ui.legacy ? "#d2abbc" : panel.ui.text;font.pixelSize:12}
+ }
+ StudioCaption {text:"Respuesta al sonido";hint:"Afecta a todas las capas"}
  Repeater {model:[{key:"visualizerSensitivity",label:"Sensibilidad global",from:50,to:200},{key:"visualizerBass",label:"Respuesta de graves",from:0,to:100},{key:"visualizerAttack",label:"Ataque global",from:5,to:95},{key:"visualizerSmoothing",label:"Suavizado global de caídas",from:5,to:95}]
   delegate:VisualizerSlider {required property var modelData;Layout.fillWidth:true;controller:panel.controller;objectName:"global_"+modelData.key;label:modelData.label;explanation:"Afecta a la señal compartida; no cambia los ajustes guardados de las capas.";from:modelData.from;to:modelData.to;decimals:1;suffix:"%";value:panel.settings[modelData.key];onValueEdited:v=>panel.controller.setValue(modelData.key,v)}
  }
- StudioSection {title:"Barras en silencio"
+ StudioCaption {text:"Opciones avanzadas"}
+ StudioSection {objectName:"audioSilenceSection";title:"Barras en silencio";advanced:true;symbol:"eye-off";summary:"Oculta las barras cuando no suena nada";expanded:false
   StudioToggle {objectName:"hideSilentBars";text:"Ocultar barras en silencio";checked:panel.settings.visualizerHideSilentBars;onToggled:panel.controller.setValue("visualizerHideSilentBars",checked)}
   ColumnLayout {
    Layout.fillWidth:true
@@ -24,9 +33,9 @@ ColumnLayout {
    VisualizerSlider {objectName:"silenceFade";Layout.fillWidth:true;controller:panel.controller;label:"Duración del desvanecimiento";explanation:"";from:50;to:2000;step:50;suffix:" ms";value:panel.settings.visualizerSilenceFade;onValueEdited:v=>panel.controller.setValue("visualizerSilenceFade",v)}
   }
  }
- Label {Layout.fillWidth:true;text:"El número de barras se ajusta en Composición, encima de la lista de capas.";color:"#bea8b3";wrapMode:Text.WordWrap}
+ Label {Layout.fillWidth:true;text:"El número de barras se ajusta en Composición, encima de la lista de capas.";color:panel.ui.legacy ? "#bea8b3" : panel.ui.faint;font.pixelSize:11;wrapMode:Text.WordWrap}
 
- StudioSection {title:"Compatibilidad de efectos anteriores";expanded:false
+ StudioSection {objectName:"audioCompatibilitySection";title:"Compatibilidad de efectos anteriores";expanded:false;advanced:true;symbol:"info";summary:"Identificadores de efectos de versiones antiguas"
   StudioCombo {
    id:compatibilityEffect;objectName:"legacyEffectSelector";Layout.fillWidth:true
    model:panel.settings.visualizerEffects.map(effect=>effect.name+(effect.ready ? "" : " · no disponible"))

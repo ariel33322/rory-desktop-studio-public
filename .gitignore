@@ -101,3 +101,14 @@ hyprland.local.lua
 **/elevenlabs-usage.json
 **/tests/results/
 **/tests/captures/
+
+decor-assets/
+.phone-settings.json
+.phone-organization.json
+
+# User-imported tablet art and phone preferences
+**/tablet/icons/
+.phone-layout.json
+.rory-decor.json
+.rory-decor.json.*
+.phone-settings.json.*

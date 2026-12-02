@@ -395,7 +395,7 @@ ShellRoot {
         id: mediaInfoProcess
 
         command: [
-            Quickshell.shellPath("media-info.sh")
+            "sh", Quickshell.shellPath("media-info.sh")
         ]
 
         running: false

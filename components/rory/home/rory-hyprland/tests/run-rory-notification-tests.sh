@@ -5,9 +5,9 @@ trial=$(mktemp -d /tmp/rory-notif.XXXXXX)
 trap 'rm -rf -- "$trial"' EXIT
 mkdir -m 700 "$trial/runtime"
 cp "$project"/*.qml "$project"/*.js "$trial/"
+cp -R "$project/decor" "$project/monitor" "$trial/"
 cp "$project/tests/tst_rory_notifications.qml" "$trial/shell.qml"
 ln -s "$project/assets" "$trial/assets"
-ln -s "$project/art" "$trial/art"
 ln -s "$project/scripts" "$trial/scripts"
 for directory in audio-layers audio-particles visualizer-layers studio-profiles; do
     ln -s "$project/$directory" "$trial/$directory"

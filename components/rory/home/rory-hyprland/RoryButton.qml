@@ -21,6 +21,15 @@ AbstractButton {
     property color ink: control.tone("#f4e8eb","#F7C7DA")
     property int textSize: 12
     property bool alignLeft: false
+    // Optional overrides (RoryBar customization). Defaults are the original colors.
+    property color hoverFill: control.tone("#34212a","#422238")
+    property color selectedFill: control.tone("#421725","#5A2142")
+    property color workspaceSelectedFill: control.tone("#a4142a","#9D215B")
+    property color accentBorder: control.tone("#ba4255","#FF5B9A")
+    property int colorMs: 120
+    property real hoverScale: 1
+    scale: hoverScale !== 1 && hovered && enabled ? hoverScale : 1
+    Behavior on scale { enabled: control.hoverScale !== 1 && control.colorMs > 0; NumberAnimation { duration: control.colorMs; easing.type: Easing.OutCubic } }
     implicitWidth: Math.max(32, label.implicitWidth + icon.width + (glyph && text ? 5 : 0) + 18)
     implicitHeight: 32
     hoverEnabled: true
@@ -33,14 +42,14 @@ AbstractButton {
     background: Rectangle {
         radius: control.workspaceStyle ? 10 : 6
         color: control.down ? control.tone("#572033","#71334F")
-            : control.selected ? (control.workspaceStyle ? control.tone("#a4142a","#9D215B") : control.tone("#421725","#5A2142"))
-            : control.hovered ? control.tone("#34212a","#422238") : control.workspaceStyle ? control.tone("#10090e","#120B14")
+            : control.selected ? (control.workspaceStyle ? control.workspaceSelectedFill : control.selectedFill)
+            : control.hovered ? control.hoverFill : control.workspaceStyle ? control.tone("#10090e","#120B14")
             : control.flat ? "transparent" : control.tone("#211820","#25101E")
         border.width: 1
-        border.color: control.selected || control.activeFocus ? control.tone("#ba4255","#FF5B9A")
+        border.color: control.selected || control.activeFocus ? control.accentBorder
             : control.workspaceStyle ? control.tone("#9b182c","#C63B76")
             : control.flat && !control.hovered ? "transparent" : control.tone("#51303e","#873556")
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { enabled: control.colorMs > 0; ColorAnimation { duration: control.colorMs } }
     }
 
     contentItem: Item {

@@ -44,7 +44,7 @@ ColumnLayout {
   }
  }
  Text {Layout.fillWidth:true;visible:control.inputError!=="";text:control.inputError;wrapMode:Text.WordWrap;color:"#e6a6bc";font.pixelSize:11}
- StudioSection {title:"Selector de color y paleta";expanded:false
+ StudioSection {title:"Selector de color y paleta";expanded:false;framed:false
   Rectangle {Layout.fillWidth:true;Layout.preferredHeight:110;radius:5;clip:true
    Canvas {id:colorCanvas;anchors.fill:parent;onPaint:{const c=getContext("2d");c.fillStyle=Qt.hsla(control.hue,1,.5,1);c.fillRect(0,0,width,height);const w=c.createLinearGradient(0,0,width,0);w.addColorStop(0,"white");w.addColorStop(1,"rgba(255,255,255,0)");c.fillStyle=w;c.fillRect(0,0,width,height);const b=c.createLinearGradient(0,0,0,height);b.addColorStop(0,"rgba(0,0,0,0)");b.addColorStop(1,"black");c.fillStyle=b;c.fillRect(0,0,width,height)}}
    Rectangle {x:control.saturation*(parent.width-10);y:(1-control.brightness)*(parent.height-10);width:10;height:10;radius:5;color:"transparent";border.color:"white"}

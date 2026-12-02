@@ -5,7 +5,8 @@ project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 scratch=$(mktemp -d /tmp/rory-taskbars.XXXXXX)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cp "$project/"*.qml "$project/"*.js "$scratch/"
-for dir in art audio-layers audio-particles visualizer-layers studio-profiles; do
+cp -R "$project/decor" "$project/monitor" "$scratch/"
+for dir in audio-layers audio-particles visualizer-layers studio-profiles; do
     cp -R "$project/$dir" "$scratch/"
 done
 cp "$project/tests/tst_taskbars.qml" "$scratch/shell.qml"

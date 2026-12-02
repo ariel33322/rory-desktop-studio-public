@@ -9,6 +9,14 @@ Rectangle {
     signal chosen(url file)
     signal dismissed()
 
+    // Theme colors. Defaults are the original Crimson Noir colors.
+    property color headingColor: "#e44b65"
+    property color textColor: "#fff1f4"
+    property color pathColor: "#db9caa"
+    property color fieldColor: "#27202a"
+    property color fieldBorderColor: "#744050"
+    property color hoverColor: "#40202b"
+
     radius: 34
     color: "#140d16"
 
@@ -35,7 +43,7 @@ Rectangle {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Cambiar fondo"
-                color: "#e44b65"
+                color: picker.headingColor
                 font.pixelSize: 16
                 font.bold: true
             }
@@ -57,14 +65,14 @@ Rectangle {
             width: parent.width
             height: 40
             radius: 12
-            color: "#27202a"
-            border.color: "#744050"
+            color: picker.fieldColor
+            border.color: picker.fieldBorderColor
             Text {
                 anchors.fill: parent
                 anchors.margins: 10
                 verticalAlignment: Text.AlignVCenter
                 text: "↑  Carpeta superior"
-                color: "#fff1f4"
+                color: picker.textColor
                 font.pixelSize: 13
             }
             MouseArea {
@@ -78,7 +86,7 @@ Rectangle {
             width: parent.width
             height: 18
             text: decodeURI(images.folder.toString().replace(/^file:\/\//, ""))
-            color: "#db9caa"
+            color: picker.pathColor
             font.pixelSize: 11
             elide: Text.ElideLeft
         }
@@ -98,13 +106,13 @@ Rectangle {
                 width: ListView.view.width
                 height: 42
                 radius: 8
-                color: fileMouse.containsMouse ? "#40202b" : "transparent"
+                color: fileMouse.containsMouse ? picker.hoverColor : "transparent"
                 Text {
                     anchors.fill: parent
                     anchors.margins: 9
                     verticalAlignment: Text.AlignVCenter
                     text: (fileRow.fileIsDir ? "▸  " : "") + fileRow.fileName
-                    color: "#fff1f4"
+                    color: picker.textColor
                     font.pixelSize: 13
                     elide: Text.ElideRight
                 }

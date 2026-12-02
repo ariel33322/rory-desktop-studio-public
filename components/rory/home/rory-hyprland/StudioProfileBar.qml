@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "StudioProfiles.js" as Profiles
+import "StudioStyle.js" as S
 ColumnLayout {
  id:bar
  required property var manager
@@ -12,6 +13,8 @@ ColumnLayout {
  property string nameError:""
  property string menuProfileId:manager.activeId
  objectName:"profileBar"
+ readonly property var ui:S.of(palette)
+ readonly property string statusTone:!manager.activeProfile ? "none" : manager.dirty ? "dirty" : "saved"
  spacing:6
  function finishName(){
   if(!nameDirty){renaming=false;return true}
@@ -67,7 +70,9 @@ ColumnLayout {
    }
    indicator:Item {
     x:profilePicker.width-30;width:30;height:profilePicker.height
-    Text {anchors.centerIn:parent;text:"▾";color:"#bb879b";font.pixelSize:14}
+    Text {anchors.centerIn:parent;visible:bar.ui.legacy;text:"▾";color:"#bb879b";font.pixelSize:14}
+    StudioIcon {anchors.centerIn:parent;visible:!bar.ui.legacy;name:"chevron-down";size:16;color:profilePicker.popup.visible ? bar.ui.accent : bar.ui.indicator;rotation:profilePicker.popup.visible ? 180 : 0
+     Behavior on rotation {NumberAnimation {duration:S.normal;easing.type:Easing.OutCubic}}}
     MouseArea {objectName:"profileArrowHitArea";anchors.fill:parent;onClicked:bar.openPicker()}
    }
    Keys.onPressed:event=>{if(event.key===Qt.Key_F2){bar.beginRename();event.accepted=true}}
@@ -75,8 +80,9 @@ ColumnLayout {
    delegate:ItemDelegate {
     id:profileOption;required property var modelData;required property int index;width:profilePicker.popup.width-10;height:36
     highlighted:profilePicker.highlightedIndex===index
-    contentItem:Text {text:String(profileOption.modelData);color:"#eadde5";font.pixelSize:13;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
-    background:Rectangle {radius:4;color:profileOption.highlighted ? "#58313f" : "#272228"}
+    contentItem:Text {text:String(profileOption.modelData);color:bar.ui.legacy ? "#eadde5" : profileOption.index===profilePicker.currentIndex ? bar.ui.strong : bar.ui.text;font.pixelSize:13;font.weight:!bar.ui.legacy && profileOption.index===profilePicker.currentIndex ? Font.DemiBold : Font.Normal;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight}
+    background:Rectangle {radius:bar.ui.legacy ? 4 : 6;color:profileOption.highlighted ? bar.ui.itemHover : bar.ui.itemBg
+     Rectangle {visible:!bar.ui.legacy && profileOption.index===profilePicker.currentIndex;x:2;width:3;radius:1.5;height:parent.height-14;anchors.verticalCenter:parent.verticalCenter;color:bar.ui.accent}}
    }
    onActivated:index=>bar.activate(bar.manager.catalog.order[index])
   }
@@ -84,8 +90,11 @@ ColumnLayout {
 
   StudioToolButton {id:profileMenuButton;objectName:"profileMenuButton";text:"⋯";Accessible.name:"Opciones del perfil";ToolTip.visible:hovered;ToolTip.text:"Guardar y administrar perfiles";onClicked:{bar.forceActiveFocus();if(bar.finishName())profileMenu.popup(bar,profileMenuButton.x,profileMenuButton.y+profileMenuButton.height)}}
  }
- RowLayout {Layout.fillWidth:true
-  Label {Layout.fillWidth:true;Layout.minimumWidth:0;wrapMode:Text.WordWrap;font.pixelSize:11;color:bar.nameError ? "#efacbc" : "#bea8b3";text:bar.nameError || (bar.manager.count+"/20 · "+(bar.manager.activeProfile ? bar.manager.dirty ? "Modificado · perfil sin actualizar" : "Perfil guardado" : bar.manager.dirty ? "Borrador sin perfil" : "Configuración sin perfil"))}
+ RowLayout {Layout.fillWidth:true;spacing:7
+  Rectangle {visible:!bar.ui.legacy && !bar.nameError;implicitWidth:8;implicitHeight:8;radius:4
+   color:bar.statusTone==="saved" ? bar.ui.saved : bar.statusTone==="dirty" ? bar.ui.dirty : bar.ui.none
+   Behavior on color {ColorAnimation {duration:S.normal}}}
+  Label {Layout.fillWidth:true;Layout.minimumWidth:0;wrapMode:Text.WordWrap;font.pixelSize:11;color:bar.nameError ? (bar.ui.legacy ? "#efacbc" : bar.ui.danger) : (bar.ui.legacy ? "#bea8b3" : bar.ui.muted);text:bar.nameError || (bar.manager.count+"/20 · "+(bar.manager.activeProfile ? bar.manager.dirty ? "Modificado · perfil sin actualizar" : "Perfil guardado" : bar.manager.dirty ? "Borrador sin perfil" : "Configuración sin perfil"))}
  }
 
  readonly property var actionsMenu:profileMenu

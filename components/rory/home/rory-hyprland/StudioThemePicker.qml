@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "RoryTheme.js" as Theme
+import "StudioStyle.js" as S
 
 RowLayout {
     id:picker
@@ -11,7 +12,7 @@ RowLayout {
     property bool allowGlobal:false
     signal chosen(string value)
     Layout.fillWidth:true
-    Label {Layout.fillWidth:true;text:picker.title;color:"#eadce5";wrapMode:Text.WordWrap}
+    Label {Layout.fillWidth:true;text:picker.title;color:S.of(palette).legacy ? "#eadce5" : S.of(palette).label;wrapMode:Text.WordWrap}
     StudioCombo {
         readonly property var ids:picker.allowGlobal ? ["",...Theme.ids] : Theme.ids
         Layout.preferredWidth:160

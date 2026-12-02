@@ -17,7 +17,7 @@ Item {
             y: 0
             width: 24
             height: 46
-            source: "art/floral-petal.svg"
+            source: "assets/floral-petal.svg"
             sourceSize.width: 32
             sourceSize.height: 60
             transformOrigin: Item.Bottom

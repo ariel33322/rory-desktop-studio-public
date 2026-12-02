@@ -6,8 +6,12 @@ const numbers = {
     width:[24,4096], height:[24,4096], margin:[0,200], spacing:[0,40], x:[0,100], y:[0,100],
     inset:[0,300], opacity:[0,1], borderWidth:[0,8], radius:[0,80], padding:[0,32],
     iconSize:[12,48], textSize:[9,28], shadow:[0,20], duration:[0,1000], delay:[0,3000],
-    trigger:[2,30], workspaceGap:[0,30], volumeStep:[1,25]
+    trigger:[2,30], workspaceGap:[0,30], volumeStep:[1,25], slide:[0,80], hoverScale:[1,1.3]
 }
+const easings=["cubic","quint","sine","back","linear"]
+const entrances=["fade","both"]
+// Keys added after the first catalog version. Older bars receive their defaults.
+const addedKeys=["hoverColor","easing","entrance","slide","hoverScale"]
 const quickControls=["airplane","dnd","power","record","night","capture","settings","flash"]
 const centerCards=["wifi","bluetooth","media","brightness","volume","kde"]
 const centerNumbers={width:[280,720],height:[320,1000],x:[-250,250],y:[0,200],
@@ -63,7 +67,8 @@ function bar(id, name) {
         shadow:4, blur:false, autohide:false, hideCovered:false, duration:170, delay:500, trigger:4,
         modules:modules.map(id=>({id:id,enabled:id!=="media"})), workspaceGap:4,
         groupWindows:true, favorites:"", launcher:"", date:true, hour24:true, dateFormat:"ddd dd MMM",
-        volumeStep:5, hideBattery:true, network:"", hideMedia:true,center:centerDefaults()}
+        volumeStep:5, hideBattery:true, network:"", hideMedia:true,center:centerDefaults(),
+        hoverColor:"#604457", easing:"cubic", entrance:"fade", slide:14, hoverScale:1}
 }
 function catalog() { return {version:1, layouts:[{id:"global",name:"Global",bars:[]}] } }
 function copy(value) { return JSON.parse(JSON.stringify(value)) }
@@ -81,21 +86,23 @@ function read(value) {
             if (!b || typeof b.id!=="string" || !b.id || barIds.has(b.id)) throw new Error("Identificador de barra inválido")
             barIds.add(b.id)
             if (typeof b.name!=="string" || !b.name.trim()) throw new Error("Nombre de barra inválido")
-            validateSakuraColors(b.sakuraColors,["background","border","iconColor","textColor","activeColor"])
+            validateSakuraColors(b.sakuraColors,["background","border","iconColor","textColor","activeColor","hoverColor"])
             if(b.theme===undefined)b.theme="crimson"
             if(!Theme.valid(b.theme))throw new Error("Tema de barra inválido")
             if(b.center===undefined)b.center=centerDefaults()
             if(!b.center)throw new Error("Centro de control inválido")
             validateCenter(b.center)
             const defaults=bar(b.id,"Barra")
+            for (const key of addedKeys) if (b[key]===undefined) b[key]=defaults[key]
             for (const key of Object.keys(defaults))
                 if (typeof b[key]!==typeof defaults[key]) throw new Error("Ajuste inválido: "+key)
             for (const key of Object.keys(numbers)) {
                 const [min,max]=numbers[key]
                 if (!Number.isFinite(b[key]) || b[key]<min || b[key]>max) throw new Error("Valor fuera de rango: "+key)
             }
-            for (const key of ["background","border","textColor","iconColor","activeColor"])
+            for (const key of ["background","border","textColor","iconColor","activeColor","hoverColor"])
                 if (!/^#[0-9a-f]{6}$/i.test(b[key])) throw new Error("Color inválido: "+key)
+            if (!easings.includes(b.easing) || !entrances.includes(b.entrance)) throw new Error("Animación inválida")
             if (!["top","bottom","left","right","free"].includes(b.edge) || !["horizontal","vertical"].includes(b.orientation)
                 || !Array.isArray(b.modules) || b.modules.length!==modules.length
                 || new Set(b.modules.map(m=>m?.id)).size!==modules.length

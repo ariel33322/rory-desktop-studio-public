@@ -73,7 +73,7 @@ ColumnLayout {
    }
   }
   Repeater {model:["X","Y"];delegate:VisualizerSlider {required property int index;required property string modelData;Layout.fillWidth:true;controller:panel.controller;label:"Punto "+(panel.selectedPoint+1)+" · "+modelData;explanation:"Coordenada relativa a los radios.";from:-3;to:3;decimals:3;value:panel.path.points[panel.selectedPoint*2+index];onValueEdited:v=>{const p=panel.path.points;panel.movePoint(panel.selectedPoint,index===0 ? v : p[panel.selectedPoint*2],index===1 ? v : p[panel.selectedPoint*2+1])}}}
-  StudioSection {title:"Precisión y selección de puntos";expanded:false
+  StudioSection {title:"Precisión y selección de puntos";expanded:false;advanced:true;framed:false
   StudioCombo {Layout.fillWidth:true;objectName:"wavePointSelector";model:Array.from({length:panel.pointCount},(_,i)=>"Punto "+(i+1));currentIndex:panel.selectedPoint;onActivated:index=>{panel.forceActiveFocus();panel.selectedPoint=index}}
   }
   RowLayout {Layout.fillWidth:true

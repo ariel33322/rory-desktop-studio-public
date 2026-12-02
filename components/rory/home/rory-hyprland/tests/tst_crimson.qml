@@ -34,7 +34,7 @@ ShellRoot {
         function toggleWifi(){++wifiRequests}
         function toggleBluetooth(){++bluetoothRequests}
     }
-    QtObject {id:fixturePlayer;property string trackArtUrl:Quickshell.shellPath("art/floral-center.svg")}
+    QtObject {id:fixturePlayer;property string trackArtUrl:Quickshell.shellPath("assets/floral-center.svg")}
     QtObject {id:emptyPlayer;property string trackArtUrl:""}
     Window {
         visible:true;width:46;height:46
@@ -112,7 +112,7 @@ ShellRoot {
                     tests.verify(roryAudio.opacity===0 && ornament.width===originalWidth,"same bar geometry with status hidden")
                     const corner=tests.find(shared.contentItem,"crimsonRoryCorner0")
                     const filigree=tests.find(shared.contentItem,"crimsonFiligree")
-                    tests.verify(corner.source.toString().endsWith("art/floral-corner.svg")
+                    tests.verify(corner.source.toString().endsWith("assets/floral-corner.svg")
                         && filigree.source.toString()===ornament.source.toString(),"RoryBar ornament sources reused")
                     const statusPoint=roryAudio.mapToItem(null,roryAudio.width/2,roryAudio.height/2)
                     shared.dismissAt(statusPoint.x,statusPoint.y)
@@ -155,7 +155,7 @@ ShellRoot {
                     tests.verify(shared.details==="" && crimson.visible,"Back returns to controls")
                     const art=tests.find(artworkFixture,"crimsonCover")
                     tests.verify(art.visible && art.source.toString().endsWith("floral-center.svg"),"MPRIS local cover requested")
-                    fixturePlayer.trackArtUrl=Quickshell.shellPath("art/floral-corner.svg")
+                    fixturePlayer.trackArtUrl=Quickshell.shellPath("assets/floral-corner.svg")
                     body.legacyRequested("audio")
                     tests.verify(roryBar.activePage==="audio" && !crimson.visible,"Crimson opens the original audio panel")
                     roryAudio.clicked()
@@ -244,7 +244,7 @@ ShellRoot {
                     prefs.globalBarTheme="crimson"
                     prefs.globalCenterTheme="crimson"
                     tests.verify(crimson.window.paint.background==="#20131e","switching back restores the user's original color")
-                    tests.verify(tests.find(roryBar.contentItem,"roryBarOrnament").source.toString()==="art/floral-center.svg","switching back restores original ornament")
+                    tests.verify(tests.find(roryBar.contentItem,"roryBarOrnament").source.toString()==="assets/floral-center.svg","switching back restores original ornament")
                     prefs.globalCenterTheme="sakura"
                     prefs.saveRoryCrimson(Object.assign({},prefs.roryCrimson,{width:468}))
                     console.log("CRIMSON_TEST_PASS");Qt.quit();return
