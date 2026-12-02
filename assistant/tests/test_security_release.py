@@ -84,6 +84,9 @@ class ReleaseSecurityTests(unittest.TestCase):
             error = net.NetError(net.classify(code) if code else 'network', 'fixture', code)
             self.assertEqual(p.api_error(error).kind, kind)
             self.assertFalse(p.api_error(error).started)
+        for code, kind in [(401, 'auth'), (402, 'credits'), (404, 'voice'), (429, 'rate'), (None, 'network')]:
+            error = net.NetError(net.classify(code) if code else 'network', 'fixture', code)
+            self.assertEqual(elevenlabs._wrap(error).kind, kind)
 
 
 if __name__ == '__main__':
