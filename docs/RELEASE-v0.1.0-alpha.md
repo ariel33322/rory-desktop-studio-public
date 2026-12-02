@@ -19,3 +19,5 @@ Use the [quick guide](en/QUICKSTART.md), read the [known issues](KNOWN-ISSUES.md
 El candidato vigente incorpora Studio y Crimson Noir de los árboles locales. Incluye el monitor, el editor de decoraciones, el teléfono y su organizador. Los perfiles, iconos de terceros y otros recursos personales se aportan por separado.
 
 The current candidate includes Studio and Crimson Noir from the current local sources, including the monitor, decoration editor, phone and organizer. Profiles, third-party icons and other personal assets are supplied separately.
+
+[Validación y alcance de las pruebas / Validation and test scope](VALIDATION-ALPHA.md)

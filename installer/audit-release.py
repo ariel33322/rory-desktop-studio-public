@@ -13,6 +13,7 @@ rules = {
     'Package registry token': rb'(?:npm_|pypi-)[A-Za-z0-9_-]{25,}',
     'Slack token': rb'xox[baprs]-[A-Za-z0-9-]{15,}',
     'Generic assigned credential': rb'(?i)(?:api[_-]?key|client[_-]?secret|access[_-]?token)\s*["\']?\s*[:=]\s*["\'][a-z0-9_./+-]{32,}["\']',
+    'Assigned ElevenLabs voice ID': rb'(?i)(?:el_)?voice[_-]?id\s*["\']?\s*[:=]\s*["\'][a-z0-9]{20}["\']',
     'Private key': rb'-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----',
     'Machine path': rb'(?:/home/ariel(?:/|\b)|/run/user/1000(?:/|\b))',
 }
@@ -51,6 +52,11 @@ for ref in refs:
     if git('cat-file', '-t', ref + '^{}').strip() != b'commit':
         raise SystemExit(f'Non-commit ref needs a separate audit: {ref}')
 commits = git('rev-list', 'HEAD', *refs).decode().split()
+for commit in commits:
+    metadata = git('show', '-s', '--format=%B', commit)
+    for rule, pattern in rules.items():
+        if re.search(pattern, metadata):
+            findings.add((f'commit {commit[:12]}', rule))
 for rows in [index(), *(tree(commit) for commit in commits)]:
     for path, oid, mode in rows:
         if (path, oid) in seen:

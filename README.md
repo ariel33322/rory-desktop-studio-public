@@ -5,7 +5,7 @@
 
 Creación de fans no oficial para Linux. Un escritorio personalizable sobre Hyprland y un asistente que puede conversar localmente, con un avatar VRM opcional. Studio y Assistant se instalan por separado o juntos.
 
-> **¿Quieres utilizar el asistente de inteligencia artificial con o sin voz? Lee primero una de nuestras guías de configuración. Aquí encontrarás los requisitos, instrucciones y posibles problemas que puedes experimentar.**
+> **¿Quieres utilizar el asistente de inteligencia artificial con o sin voz? Lee primero nuestra guía rápida o la documentación completa.**
 
 - **[Guía rápida: instala, configura y disfruta.](docs/es/GUIA-RAPIDA.md)**
 - **[Documentación completa: conoce Rory en profundidad.](docs/es/MANUAL.md)**

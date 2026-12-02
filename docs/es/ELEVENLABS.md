@@ -12,6 +12,8 @@ Servicio opcional. Documentación consultada el **2 de diciembre de 2026**. El p
 6. Fija límites diarios y por período en Rory. Consulta el saldo con **Actualizar**, pulsa **Probar ElevenLabs** una vez y compara la deducción real. El contador local estima el coste, que puede variar por modelo, plan o contenido enviado. Los límites del proveedor y el saldo tienen prioridad.
 7. Usa **Automático** con respaldo local habilitado e instala las voces offline. **Solo ElevenLabs** avisa si el proveedor falla. **Solo local** sintetiza sin enviar el texto. **Silencioso** deja solo texto. La elección de IA y de voz son independientes.
 
+**Procedimiento general de Voice Design.** Describe una voz original en español, especifica el registro y el ritmo deseados, y compara varias muestras con una frase breve propia antes de guardar la voz.
+
 [ElevenLabs](https://elevenlabs.io/) · [Voice Design](https://elevenlabs.io/voice-design) · [Text to Speech](https://elevenlabs.io/docs/overview/capabilities/text-to-speech) · [Precios](https://elevenlabs.io/pricing/api)
 
 ## Voz y prueba
@@ -25,3 +27,5 @@ El audio llega en fragmentos PCM con marcas por carácter. Rory aproxima los mov
 Como punto de partida, el código de Rory fija estabilidad 0,5, similitud 0,75 y velocidad 1,0. Son valores predeterminados de la integración. El límite inicial estimado es de 300 créditos al día y 7000 por período. Ajusta estas cifras según tu plan y confirma el saldo real.
 
 Antes de usar el catálogo o la generación externa, selecciona un modo en línea y activa el consentimiento explícito de ese proveedor. Guardar una clave no autoriza el envío. [Datos enviados y condiciones](../PRIVACY.md).
+
+La comprobación en vivo del mantenedor se realizó en su instalación personal. La validación de esta distribución no incluyó solicitudes a ElevenLabs.

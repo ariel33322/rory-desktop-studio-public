@@ -26,3 +26,5 @@ Check project quotas in AI Studio under **Dashboard → Usage / Rate limits**. R
 **Rory case.** A project without historical access received a 404 for Gemini 2.5 Flash. Rory also sent `generationConfig.thinkingConfig.thinkingBudget: 0` to all Flash models. The audit changed Gemini 3.5 Flash-Lite to `thinkingLevel: "MINIMAL"` and retained SSE streaming. The maintainer confirmed normal operation after the fix. A controlled comparison of the two requests remains unavailable. [2.5 access notice](https://discuss.ai.google.dev/t/auth-key-can-list-models-but-generatecontent-returns-http-404-not-found-for-gemini-2-5-flash/180197/2) · [Thinking settings](https://aistudio.google.com/docs/thinking?generate-content=true)
 
 Before using an external catalog or generation, select an online mode and give explicit consent for that provider. Saving a key does not consent to transmission. [Data and terms](../PRIVACY.md).
+
+The maintainer tested the live service in their personal installation. This distribution validation did not send requests to Gemini.

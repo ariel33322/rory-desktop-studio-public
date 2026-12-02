@@ -12,6 +12,8 @@ Optional service. Official documentation checked **December 2, 2026**. Plans, mo
 6. Set daily and period limits in Rory. Click **Actualizar** to check the balance, use **Probar ElevenLabs** once and compare the actual deduction. The local counter estimates charging, which can depend on model, plan and submitted text. Provider limits and actual balance take precedence.
 7. Choose **Automático** with local fallback and install offline voices. **Solo ElevenLabs** reports provider errors. **Solo local** synthesizes on-device. **Silencioso** keeps text only. AI and voice modes are independent.
 
+**General Voice Design instructions.** Describe an original Spanish-speaking voice, specify the register and cadence you want, and compare previews with a short line of your own before saving.
+
 [ElevenLabs](https://elevenlabs.io/) · [Voice Design](https://elevenlabs.io/voice-design) · [Text to Speech](https://elevenlabs.io/docs/overview/capabilities/text-to-speech) · [Pricing](https://elevenlabs.io/pricing/api)
 
 ## Voice and testing
@@ -25,3 +27,5 @@ PCM arrives with character timestamps. Rory uses them to approximate lip movemen
 Rory's code defaults are stability 0.5, similarity 0.75 and speed 1.0. Its initial estimated limits are 300 credits per day and 7,000 per period. Adjust those limits for your plan and verify the actual balance.
 
 Before using an external catalog or generation, select an online mode and give explicit consent for that provider. Saving a key does not consent to transmission. [Data and terms](../PRIVACY.md).
+
+The maintainer tested the live service in their personal installation. This distribution validation did not send requests to ElevenLabs.

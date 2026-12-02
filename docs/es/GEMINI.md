@@ -26,3 +26,5 @@ Verifica el límite del proyecto en **Dashboard → Usage / Rate limits** de AI 
 **Caso Rory.** Gemini 2.5 Flash devolvió 404 con un proyecto sin acceso histórico. Rory también enviaba `generationConfig.thinkingConfig.thinkingBudget: 0` a todos los modelos Flash, incluido Gemini 3.5 Flash-Lite. La auditoría cambió la petición a `thinkingLevel: "MINIMAL"` para ese modelo manteniendo el flujo SSE. El mantenedor confirmó que Gemini funcionó después del cambio. Es una validación funcional posterior, sin una comparación controlada de ambas peticiones. [Compatibilidad 2.5](https://discuss.ai.google.dev/t/auth-key-can-list-models-but-generatecontent-returns-http-404-not-found-for-gemini-2-5-flash/180197/2) · [Configuración de razonamiento](https://aistudio.google.com/docs/thinking?generate-content=true)
 
 Antes de usar el catálogo o la generación externa, selecciona un modo en línea y activa el consentimiento explícito de ese proveedor. Guardar una clave no autoriza el envío. [Datos enviados y condiciones](../PRIVACY.md).
+
+La comprobación en vivo del mantenedor se realizó en su instalación personal. La validación de esta distribución no incluyó solicitudes a Gemini.
