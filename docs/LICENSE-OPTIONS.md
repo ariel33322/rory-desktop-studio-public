@@ -1,6 +1,6 @@
 # Opciones para el código original / Original code license options
 
-La licencia MIT que ya acompaña Studio y Crimson Noir sigue aplicándose al código cubierto por esos avisos. Para Assistant y Avatar Desktop se necesita la aprobación expresa del titular. Esta tabla es una comparación técnica.
+La licencia MIT que ya acompaña Studio y Crimson Noir sigue aplicándose al código cubierto por esos avisos. El titular autorizó MIT para el código original de Assistant y Avatar Desktop. Esta tabla conserva la comparación técnica que precedió a la decisión.
 
 | Opción | Implicación práctica |
 |---|---|
@@ -8,7 +8,7 @@ La licencia MIT que ya acompaña Studio y Crimson Noir sigue aplicándose al có
 | Apache-2.0 | Permisiva, con concesión explícita de patentes y condiciones asociadas. Exige conservar avisos aplicables y señalar archivos modificados en las condiciones previstas por el texto. |
 | GPL-3.0 | Si se distribuye código cubierto o una obra derivada, exige el código fuente correspondiente y conservar los términos. Puede adecuarse a un objetivo de reciprocidad. |
 
-**English.** MIT is permissive and matches the existing Studio license. Apache-2.0 adds explicit patent terms and notice obligations. GPL-3.0 provides source and reciprocal terms on redistribution of covered works. The choice for the original Assistant and Avatar Desktop code is pending maintainer approval.
+**English.** MIT is permissive and matches the existing Studio license. Apache-2.0 adds explicit patent terms and notice obligations. GPL-3.0 provides source and reciprocal terms on redistribution of covered works. The maintainer chose MIT for original Assistant and Avatar Desktop code.
 
 Las bibliotecas MIT que se redistribuyen conservan sus propios avisos. Las fuentes siguen bajo SIL OFL. GTK, WebKitGTK y otros paquetes del sistema los instala el usuario. Piper se obtiene por separado y se ejecuta como worker, y sus obligaciones GPL siguen aplicándose a la copia de Piper. Si cambia el empaquetado o se incorpora código de una dependencia GPL, vuelve a evaluar el conjunto. Licenciar el código original no extiende la autorización a fuentes, pesos, avatares, animaciones o servicios externos. [Avisos del candidato](../LICENCIAS.md) · [MIT](https://opensource.org/license/mit) · [Apache-2.0](https://opensource.org/license/apache-2-0) · [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html)
 
@@ -24,6 +24,6 @@ Las bibliotecas MIT que se redistribuyen conservan sus propios avisos. Las fuent
 | Pesos GGUF, ASR y voces | Qwen3.5-2B GGUF declara Apache-2.0. Otras variantes y familias, incluidas Gemma y LFM, tienen términos de su proveedor. Las tarjetas de Piper, Kroko, NeMo, Supertonic y Vosk se evalúan por activo. | Los pesos se obtienen por separado desde el proveedor. Ninguna opción para el código cubre pesos, corpus ni réplicas. Las obligaciones de atribución y las restricciones de los modelos siguen aplicando. |
 | VRM, fondos, símbolos comerciales y servicios en línea | Recursos aportados por el usuario o regidos por los derechos y términos del proveedor. | Las tres opciones dejan esos permisos por separado. El candidato excluye activos sin permiso de redistribución verificado. |
 
-**English.** The existing MIT and BSD notices, SIL OFL font licenses and terms for optional models and services remain independent. Qt and Quickshell are system packages. Their license configuration matters if a future release bundles or incorporates them. This source archive keeps its original code, system dependencies, downloaded binaries and model artifacts separate. Publishing the new code still requires approval from the applicable rights holders.
+**English.** The existing MIT and BSD notices, SIL OFL font licenses and terms for optional models and services remain independent. Qt and Quickshell are system packages. Their license configuration matters if a future release bundles or incorporates them. This source archive keeps its original code, system dependencies, downloaded binaries and model artifacts separate.
 
 [Qt Licensing](https://doc.qt.io/qt-6/licensing.html) · [gtk-layer-shell](https://github.com/wmww/gtk-layer-shell#license) · [Hyprland BSD-3-Clause](https://github.com/hyprwm/Hyprland/blob/main/LICENSE) · [Qwen3.5 GGUF model card](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) · [Piper](https://github.com/OHF-Voice/piper1-gpl) · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE)

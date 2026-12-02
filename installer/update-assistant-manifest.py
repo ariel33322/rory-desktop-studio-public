@@ -8,7 +8,8 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 trees = ('assistant/bin', 'assistant/core', 'assistant/voice', 'assistant/chat', 'avatar-desktop/bin',
          'avatar-desktop/engine', 'avatar-desktop/host', 'avatar-desktop/panel',
-         'runtime/voice-requirements.txt', 'models-llm/manifest.json')
+         'assistant/LICENSE', 'avatar-desktop/LICENSE', 'licenses/three*-MIT.txt',
+         'licenses/types-vrm*-MIT.txt', 'runtime/voice-requirements.txt', 'models-llm/manifest.json')
 files = subprocess.check_output(['git', '-C', root, 'ls-files', '-z', '--', *trees]).decode().split('\0')
 manifest = {}
 for name in sorted(filter(None, files)):

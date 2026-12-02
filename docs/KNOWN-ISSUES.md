@@ -8,5 +8,5 @@
   Wake-word recognition is off by default and varies with microphone, accent and noise. Keep the manual control available.
 - ElevenLabs puede cobrar frases ya aceptadas aunque se interrumpan. Los modelos y la cuota cambian.
   ElevenLabs can charge for accepted phrases even when interrupted. Models and quotas can change.
-- Los VRM con expresiones incompletas pueden tener sincronización limitada. Una importación sin VRMA carece de clips.
-  VRM files with limited expressions may show limited lip sync. Imports without VRMA have no clips.
+- Los VRM con expresiones incompletas pueden tener sincronización limitada. Una importación sin VRMA utiliza la pose genérica de reposo.
+  VRM files with limited expressions may show limited lip sync. Imports without VRMA use the generic resting pose.

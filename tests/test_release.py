@@ -33,6 +33,13 @@ class ReleaseTests(unittest.TestCase):
             state.transact(plan)
             self.assertTrue((root / '.local/bin/rory').is_file())
             self.assertFalse((root / '.config/hypr').exists())
+            bundled_notices = sorted((install.ROOT / 'licenses').glob('three*-MIT.txt'))
+            bundled_notices += sorted((install.ROOT / 'licenses').glob('types-vrm*-MIT.txt'))
+            notices = [Path('assistant/LICENSE'), Path('avatar-desktop/LICENSE')]
+            notices += [notice.relative_to(install.ROOT) for notice in bundled_notices]
+            for notice in notices:
+                self.assertEqual((root / install.APP / notice).read_bytes(),
+                                 (install.ROOT / notice).read_bytes())
             personal = root / install.APP / 'runtime/user-resource'
             personal.write_bytes(b'user data')
             state.lock.close()

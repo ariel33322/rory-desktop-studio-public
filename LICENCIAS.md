@@ -19,8 +19,8 @@ de `assets/` y los fondos personales siguen fuera de la distribución.
 
 ## Assistant, avatar y recursos / Assistant, avatar and resources
 
-El código original de Assistant y Avatar Desktop requiere confirmación de licencia para este lanzamiento. Las licencias de Studio, Crimson Noir y las dependencias conservan su alcance original.
-The license for original Assistant and Avatar Desktop code needs confirmation for this release. Studio, Crimson Noir and dependency licenses retain their original scope.
+El código original de [Rory Assistant](assistant/LICENSE) y [Avatar Desktop](avatar-desktop/LICENSE) se distribuye bajo MIT con autorización del titular. Las licencias de Studio, Crimson Noir y las dependencias conservan su alcance original.
+The maintainer authorized MIT for the original [Rory Assistant](assistant/LICENSE) and [Avatar Desktop](avatar-desktop/LICENSE) code. Studio, Crimson Noir and dependency licenses retain their original scope.
 
 - three.js 0.177.0 y three-vrm 3.4.2 conservan avisos MIT en [licenses](licenses/). / Bundled libraries retain their MIT notices.
 - Cinzel y Cormorant Garamond conservan las licencias SIL OFL en [fonts](assistant/chat/ui/fonts/). / Bundled fonts retain their SIL OFL notices.
