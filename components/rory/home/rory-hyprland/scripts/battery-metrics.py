@@ -47,8 +47,11 @@ def metrics():
         bus = dbus.SystemBus()
         dbus_manager = dbus.Interface(bus.get_object('org.freedesktop.DBus', '/org/freedesktop/DBus'), 'org.freedesktop.DBus')
         profile_service = any(dbus_manager.NameHasOwner(name) for name in ('org.freedesktop.UPower.PowerProfiles', 'net.hadess.PowerProfiles'))
-        systemd = dbus.Interface(bus.get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'), 'org.freedesktop.systemd1.Manager')
-        conflicts = systemd.ListUnitsByPatterns(['active'], ['tlp.service', 'tuned.service', 'auto-cpufreq.service'])
+        # Do not trigger activation on systems without a running systemd manager.
+        conflicts = []
+        if dbus_manager.NameHasOwner('org.freedesktop.systemd1'):
+            systemd = dbus.Interface(bus.get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'), 'org.freedesktop.systemd1.Manager')
+            conflicts = systemd.ListUnitsByPatterns(['active'], ['tlp.service', 'tuned.service', 'auto-cpufreq.service'])
         data['profiles'] = profile_service and not conflicts
         if conflicts:
             data['conflict'] = ', '.join(str(unit[0]) for unit in conflicts)

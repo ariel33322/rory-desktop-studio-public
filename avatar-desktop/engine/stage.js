@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin } from '@pixiv/three-vrm';
 import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 import { PoseTransition } from './transitions.js';
+import { createIdleClip, CursorPose } from './avatar-pose.js';
 
 const post = msg => {
   const s = JSON.stringify(msg);
@@ -74,6 +75,7 @@ const animManifest = animBase ? await (await fetch(animBase)).json() : {};
 const mixer = new THREE.AnimationMixer(vrm.scene);
 const transition = new PoseTransition(0.45);
 const clips = new Map();
+const fallbackIdle = createIdleClip(H);
 function loadClip(name) {
   const entry = animManifest[name];
   if (!entry) return Promise.reject(Error(`animación desconocida: ${name}`));
@@ -118,6 +120,10 @@ async function doAction(name, opts = {}) {
   state.action = name;
   state.actionFace = a.face ?? {};
   if (a.clip) await playClip(a.clip, { then: a.then, ...opts });
+  else if (!current) {
+    current = mixer.clipAction(fallbackIdle).play();
+    transition.jump(current);
+  }
   return { action: name, clip: a.clip };
 }
 
@@ -156,7 +162,8 @@ resize();
 const cursor = { x: 0, y: 0, lastMove: -1e9, inside: false };
 const pointer = { events: 0, x: null, y: null };
 let attention = 0;
-const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), headQ = new THREE.Quaternion(), euler = new THREE.Euler();
+const v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
+const cursorPose = new CursorPose(node('head'), vrm.lookAt);
 function cursorYawPitch() {
   // el cursor está sobre el plano de la pantalla, a 0,6 de la distancia a la cámara
   const ndcX = (cursor.x / innerWidth) * 2 - 1, ndcY = -(cursor.y / innerHeight) * 2 + 1;
@@ -299,19 +306,15 @@ function loop(now) {
   const dt = Math.min(gap / 1000, 0.1);
   transition.update(dt);
   if (mouthBase.size) restoreMouth();
+  cursorPose.restore();
   mixer.update(dt);
   // mirada: la del clip, desviada hacia el cursor cuando hay atención
   const recent = (now - cursor.lastMove) < 2600;
   const want = state.followCursor && recent ? 1 : 0;
   attention += (want - attention) * Math.min(1, dt * (want ? 4 : 1.2));
-  if (attention > 0.01 && vrm.lookAt) {
-    const [cy, cp] = cursorYawPitch();
-    const yaw = vrm.lookAt.yaw, pitch = vrm.lookAt.pitch;
-    vrm.lookAt.yaw = yaw + (cy - yaw) * attention;
-    vrm.lookAt.pitch = pitch + (cp - pitch) * attention;
-    const hs = LOOK.headShare * attention;
-    headQ.setFromEuler(euler.set(THREE.MathUtils.degToRad(cp * hs * 0.6), THREE.MathUtils.degToRad(cy * hs), 0, 'YXZ'));
-    node('head').quaternion.multiply(headQ);
+  if (attention > 0.01) {
+    const [yaw, pitch] = cursorYawPitch();
+    cursorPose.apply(yaw, pitch, attention, LOOK.headShare);
   }
   vrm.lookAt?.update(dt);
   applyExpressions(dt);

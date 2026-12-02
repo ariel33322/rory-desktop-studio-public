@@ -46,7 +46,15 @@ python3 install.py personalizada --componentes rory crimson-noir assistant --con
 export PATH="$HOME/.local/bin:$PATH"
 rory-avatar import "$avatar" >/dev/null
 printf 'Private review directory: %s\n' "$trial"
-dbus-run-session -- bash --noprofile --norc -c '
+# Use the installed configuration as a template, with a private socket directory.
+python3 - "$root/installer/review-dbus.conf" "$trial/ipc" > "$trial/dbus.conf" <<'PYBUS'
+import sys
+from pathlib import Path
+from urllib.parse import quote
+config = Path(sys.argv[1]).read_text()
+print(config.replace('unix:tmpdir=/tmp', 'unix:dir=' + quote(sys.argv[2], safe='/')))
+PYBUS
+dbus-run-session --config-file="$trial/dbus.conf" -- bash --noprofile --norc -c '
 set -e
 qs -n -p "$HOME/rory-hyprland/shell.qml" > "$RORY_HOME/studio.log" 2>&1 &
 studio=$!

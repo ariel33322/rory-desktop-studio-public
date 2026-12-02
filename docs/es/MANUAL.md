@@ -40,7 +40,7 @@ Crimson Noir se abre aparte con `qs -n -d -p "$HOME/crimson-noir/shell.qml"`. Ab
 "$HOME/.local/bin/rory-avatar" start
 ```
 
-Usa VRM 1.0 en GLB con recursos incrustados. `--id` permite guardar más de un avatar y seleccionarlo con `start --avatar ID`. `import --idle archivo.vrma` añade un clip de reposo. Un VRM sin VRMA se muestra sin clips. El motor solo sirve archivos del paquete importado por su protocolo local. Revisa los términos del avatar antes de compartirlo y conserva créditos y marcas. La cara, las expresiones y las marcas de agua originales dependen del avatar aportado.
+Usa VRM 1.0 en GLB con recursos incrustados. `--id` permite guardar más de un avatar y seleccionarlo con `start --avatar ID`. `import --idle archivo.vrma` añade un clip de reposo. Un VRM sin VRMA se muestra sin clips. El motor solo sirve archivos del paquete importado por su protocolo local. Revisa los términos del avatar antes de compartirlo y conserva créditos y marcas. La cara, las expresiones y las marcas de agua originales dependen del avatar aportado. Si importas solo el VRM, Rory aplica una pose genérica de reposo con respiración ligera. Para conservar una animación personalizada, importa un VRMA autorizado con `--idle`.
 
 Para fondos, configura una carpeta de imágenes propias desde el editor de fondos de Studio y abre la galería. El selector de Crimson Noir también toma rutas del usuario. Studio permite importar decoraciones SVG o PNG desde su editor. El validador limita tamaño y rechaza referencias externas y scripts. Las dos shells comparten ese documento de decoraciones dentro de la misma instalación. Los fondos y recursos cuyos derechos no se verificaron quedan fuera de esta distribución.
 

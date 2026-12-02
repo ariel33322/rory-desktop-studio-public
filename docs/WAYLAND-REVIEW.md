@@ -56,3 +56,14 @@ ps -o pid,args -p "$(paste -sd, "$trial/assistant/review-qs.pids")"
 ```
 
 Si queda un proceso de prueba, verifica en `ps` que su ruta QML pertenece a ese directorio temporal y solo entonces termina ese PID. No uses `killall` o `pkill qs`. La recuperación no requiere reiniciar ni recargar el escritorio personal. Los datos temporales permanecen privados para la inspección que autorices.
+
+### Regresión de avatares importados y D-Bus
+
+Repite el lanzamiento con el VRM que quedaba en pose T. Sin proporcionar un VRMA, espera la pose de reposo genérica. Mueve el cursor cerca de la cara durante varios segundos, retíralo y comprueba que la cabeza vuelve a la pose previa. Repite después de ocultar y mostrar el avatar. Puedes usar `rory-avatar set-follow-cursor enabled=false` en la shell aislada para comprobar el retorno a reposo con el seguimiento desactivado.
+
+La sesión aislada permite que sus aplicaciones publiquen nombres, como hacen MPRIS y las notificaciones, y no carga directorios de activación de la sesión normal. En la shell de revisión, comprueba que `org.freedesktop.systemd1` no aparece entre los servicios activables. Revisa también los logs de Studio y Crimson tras interactuar con la interfaz y abrir el panel de batería.
+
+```sh
+gdbus call --session --dest org.freedesktop.DBus \
+  --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListActivatableNames
+```
