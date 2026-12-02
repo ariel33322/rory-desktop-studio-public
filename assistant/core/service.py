@@ -188,6 +188,8 @@ class Core:
         except Exception as e:  # noqa: BLE001
             log('error en', cmd, traceback.format_exc())
             out = {'ok': False, 'error': f'error interno: {e}'}
+        if 'error' in out:
+            out['error'] = secrets.redact(out['error'])
         if rid is not None:
             out['id'] = rid
         try:

@@ -10,7 +10,7 @@ import socket
 import ssl
 import threading
 import time
-from urllib.parse import unquote, urlsplit  # noqa: F401  (reexportado)
+from urllib.parse import parse_qs, unquote, urlsplit  # noqa: F401  (reexportado)
 
 from . import secrets
 
@@ -71,7 +71,10 @@ class Stream:
         self._lock = threading.Lock()
         u = urlsplit(url)
         decoded = unquote(url)
-        if u.username is not None or u.password is not None or secrets.redact(decoded) != decoded:
+        sensitive = {'key', 'api_key', 'apikey', 'access_token', 'token', 'password'}
+        query_names = {name.casefold() for name in parse_qs(u.query, keep_blank_values=True)}
+        if (u.username is not None or u.password is not None or query_names & sensitive
+                or secrets.redact(decoded) != decoded):
             raise NetError('bad_request', 'La URL no puede contener credenciales')
         path = (u.path or '/') + (('?' + u.query) if u.query else '')
         if unix:
@@ -102,7 +105,7 @@ class Stream:
             except OSError:
                 detail = ''
             self.close()
-            raise NetError(classify(self.resp.status), f'HTTP {self.resp.status}: {(error_detail or short_error)(detail)}', self.resp.status)
+            raise NetError(classify(self.resp.status), f'HTTP {self.resp.status}: {(error_detail or short_error)(secrets.redact(detail))}', self.resp.status)
 
     def lines(self):
         try:
