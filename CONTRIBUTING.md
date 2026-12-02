@@ -16,3 +16,7 @@ python3 assistant/tests/test_elevenlabs.py
 
 Cuando cambies el payload de Assistant, actualiza el manifiesto con `python3 installer/update-assistant-manifest.py` y revisa el diff.
 When changing the Assistant payload, regenerate the manifest with that command and review its diff.
+
+Usa [el procedimiento Wayland aislado](docs/WAYLAND-REVIEW.md) para verificar la integración gráfica. Ejecuta `python3 installer/audit-release.py` para comprobar el índice y todos los commits alcanzables de las referencias locales. El escáner determinista cubre firmas de credenciales y archivos excluidos. Revisa por separado valores nuevos, permisos, procedencia y artefactos de descarga.
+
+Use [the isolated Wayland procedure](docs/WAYLAND-REVIEW.md) for graphical review. Run `python3 installer/audit-release.py` to scan the index and all reachable commits in local refs. The deterministic scanner checks known credential patterns and excluded files. Review new values, permissions, provenance and download artifacts separately.

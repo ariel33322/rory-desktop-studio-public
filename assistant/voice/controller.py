@@ -478,6 +478,7 @@ class Voice:
                     await job.stop()
                     raise
                 if job.got_audio:
+                    self.provider_event(active=True)
                     return job, elevenlabs.RATE, None, time.monotonic() - t0
                 err = job.error
                 if err is None or err.kind == 'cancelled':

@@ -5,18 +5,26 @@
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   function inline(s) {
-    const codes = [];
+    const codes = [], links = [];
+    const link = (label, url) => {
+      links.push([label, url]);
+      return `\u0001${links.length - 1}\u0001`;
+    };
     s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
     s = s.replace(/\[([^\]\n]{1,200})\]\(((?:https?:\/\/|mailto:)[^\s)]{1,500})\)/g,
-      (_, t, u) => `<a data-href="${u}" title="${u}">${t}</a>`);
-    s = s.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]{3,300})/g, (_, p, u) => `${p}<a data-href="${u}" title="${u}">${u}</a>`);
+      (_, t, u) => link(t, u));
+    s = s.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]{3,300})/g, (_, p, u) => p + link(u, u));
     s = s.replace(/\*\*(?=\S)([^*\n]+?)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/__(?=\S)([^_\n]+?)__/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*\w])\*(?=\S)([^*\n]+?)\*(?!\w)/g, '$1<em>$2</em>');
     s = s.replace(/(^|[^_\w])_(?=\S)([^_\n]+?)_(?!\w)/g, '$1<em>$2</em>');
     s = s.replace(/~~(?=\S)([^~\n]+?)~~/g, '<del>$1</del>');
-    s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
-    return s;
+    const restoreCode = text => text.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[+i]}</code>`);
+    return restoreCode(s).replace(/\u0001(\d+)\u0001/g, (_, i) => {
+      const [label, url] = links[+i];
+      if (url.includes('\u0000')) return restoreCode(label);
+      return `<a data-href="${url}" title="${url}">${restoreCode(label)}</a>`;
+    });
   }
 
   function table(lines) {
@@ -28,7 +36,7 @@
   }
 
   function render(src, streaming) {
-    const lines = esc(src.replace(/\r\n?/g, '\n')).split('\n');
+    const lines = esc(src.replace(/[\u0000\u0001]/g, '').replace(/\r\n?/g, '\n')).split('\n');
     const out = [];
     let i = 0, para = [];
     const flush = () => { if (para.length) { out.push('<p>' + inline(para.join('<br>')) + '</p>'); para = []; } };

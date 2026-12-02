@@ -385,6 +385,8 @@ class Engine:
             pass
 
     def why_unavailable(self, cfg):
+        if cfg.get('el_external_consent') is not True:
+            return 'Autoriza el envío de texto a ElevenLabs en Ajustes → Voz'
         if self.blocked and self.blocked_sig != self.signature(cfg):
             self.unblock()
         if not self.configured():
@@ -478,6 +480,8 @@ class Engine:
 
     def stream(self, text, cfg, on_chunk, cancelled):
         """Bloqueante (hilo aparte). on_chunk(pcm_bytes, alignment|None). Devuelve los créditos estimados."""
+        if cfg.get('el_external_consent') is not True:
+            raise ElError('permission', 'ElevenLabs requiere autorización explícita')
         self.cfg_hint = {k: cfg.get(k) for k in ('el_voice_id', 'el_model')}
         model = self.model(cfg)
         spoken = prepare(text, model, cfg.get('el_tags', True), cfg.get('el_tone', ''))

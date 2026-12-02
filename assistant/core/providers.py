@@ -326,7 +326,10 @@ class Ollama(Provider):
         self.managed = managed          # engine.OllamaEngine o None
 
     def base(self):
-        return self.url or self.settings['ai']['local']['ollama_url']
+        base = self.url or self.settings['ai']['local']['ollama_url']
+        if self.managed and not net.loopback_url(base):
+            raise ProviderError('bad_request', 'Ollama gestionado requiere una IP loopback')
+        return base
 
     def check(self):
         if self.managed:
@@ -349,13 +352,14 @@ class Ollama(Provider):
     @_wrap
     def stream(self, messages, model, temperature, max_tokens, cancel):
         loc = self.settings['ai']['local']
+        base = self.base()
         if self.managed:
             self.managed.ensure()
         body = {'model': model, 'messages': messages, 'stream': True, 'think': False,
                 'keep_alive': f"{loc['idle_unload_s']}s",
                 'options': {'temperature': temperature, 'num_predict': max_tokens, 'num_ctx': loc['ctx'],
                             'num_thread': loc['threads']}}
-        s = self._open(cancel, 'POST', self.base() + '/api/chat', {}, body, timeout=120)
+        s = self._open(cancel, 'POST', base + '/api/chat', {}, body, timeout=120)
         for line in s.lines():
             if not line.strip():
                 continue
@@ -469,13 +473,19 @@ class CompatibleURL(OpenAICompatible):
 
     def __init__(self, settings):
         super().__init__(settings)
-        self.base = settings['ai']['local']['compatible_url'].rstrip('/')
+        base = settings['ai']['local']['compatible_url'].rstrip('/')
+        self.base = base if net.loopback_url(base) else ''
 
     def key(self):
         return secrets.get('openai-compatible')
 
     def check(self):
-        return (bool(self.base), 'configurado' if self.base else 'sin URL configurada')
+        return (bool(self.base), 'configurado' if self.base else 'usa una URL HTTP local con IP loopback')
+
+    def stream(self, messages, model, temperature, max_tokens, cancel):
+        if not self.base:
+            raise ProviderError('bad_request', 'El servidor compatible debe usar una IP loopback')
+        yield from super().stream(messages, model, temperature, max_tokens, cancel)
 
 
 # ── simulado ────────────────────────────────────────────────────────────

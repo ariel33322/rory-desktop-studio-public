@@ -15,6 +15,7 @@ import threading
 import time
 import traceback
 
+from .repetition import RepetitionGuard
 from . import behavior, config, context, future, net, paths, persona, providers, secrets, store, tools
 from .avatar import Avatar
 from .router import Router
@@ -322,12 +323,17 @@ class Core:
                 first = None
                 buf, last_flush, last_save = '', time.monotonic(), time.monotonic()
                 failure = None
+                guard = RepetitionGuard() if via == "local" else None
                 while True:
                     try:
                         kind, val = await asyncio.wait_for(q.get(), timeout=0.05 if buf else None)
                     except asyncio.TimeoutError:
                         kind, val = 'flush', None
                     if kind == 'text':
+                        if guard and guard.feed(val):
+                            meta['stop_reason'] = 'Repetición detectada en el modelo local'
+                            g.cancel.set()
+                            break
                         d = filt.feed(val)
                         if d:
                             if first is None:
@@ -775,6 +781,8 @@ async def h_provider_status(c, req):
 
 
 async def h_provider_models(c, req):
+    if not c.router.external_allowed() or c.settings['ai']['cloud']['provider'] != 'gemini':
+        raise PermissionError('Activa y autoriza Gemini en Ajustes → IA')
     if req.get('provider') != 'gemini':
         raise ValueError('El catálogo en línea está disponible para Gemini')
     models = await asyncio.to_thread(providers.Gemini(c.settings).discover)

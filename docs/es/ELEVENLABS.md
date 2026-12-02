@@ -23,3 +23,5 @@ El audio llega en fragmentos PCM con marcas por carácter. Rory aproxima los mov
 **Errores.** Un 401 indica revisar la clave. Para 402 o cuota agotada revisa saldo y límites. Para 403 revisa permisos y restricciones de voz, para 404 el ID y para 422 los ajustes del modelo. Un 429 o un fallo de red puede activar una pausa temporal y el respaldo local. Un corte después de iniciada una frase conserva el audio recibido y las frases siguientes pueden pasar al respaldo. El plan gratuito puede limitar concurrencia, voces y uso comercial de la salida. Consulta las condiciones de tu cuenta antes de redistribuir audio.
 
 Como punto de partida, el código de Rory fija estabilidad 0,5, similitud 0,75 y velocidad 1,0. Son valores predeterminados de la integración. El límite inicial estimado es de 300 créditos al día y 7000 por período. Ajusta estas cifras según tu plan y confirma el saldo real.
+
+Antes de usar el catálogo o la generación externa, selecciona un modo en línea y activa el consentimiento explícito de ese proveedor. Guardar una clave no autoriza el envío. [Datos enviados y condiciones](../PRIVACY.md).

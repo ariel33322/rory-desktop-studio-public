@@ -26,3 +26,5 @@ An unofficial fan project for Linux. Customize your Hyprland desktop and talk to
 Los modelos 3D, fondos personales y pesos de IA se obtienen por separado. Cada usuario aporta sus claves y su voz de ElevenLabs. Consulta [licencias y créditos](LICENCIAS.md), [cambios](CHANGELOG.md) y [contribuciones](CONTRIBUTING.md).
 
 3D models, personal wallpapers and AI weights are obtained separately. Each user supplies their own service keys and ElevenLabs voice. See [licenses and credits](LICENCIAS.md), [changes](CHANGELOG.md) and [contributing](CONTRIBUTING.md).
+
+[Seguridad / Security](SECURITY.md) · [Privacidad / Privacy](docs/PRIVACY.md)

@@ -65,6 +65,8 @@ class LlamaEngine:
         return (loc['model'], loc['device'], loc['threads'], loc['ctx'], loc['gpu_layers'])
 
     def check(self):
+        if not shutil.which('unshare'):
+            return False, 'se requiere unshare para aislar el motor local'
         model, device = self.config()[:2]
         if not (paths.MODELS_DIR / model).exists():
             return False, f'modelo no encontrado: {model}'
@@ -105,9 +107,9 @@ class LlamaEngine:
             args += ['-dev', 'Vulkan' + device.split(':')[1]] + ([] if ngl < 0 else ['-ngl', str(ngl)])
         else:
             args += ['-dev', 'none', '-ngl', '0']
-        if shutil.which('unshare'):
-            args = ['unshare', '-rn', '--'] + args
-        return args
+        if not shutil.which('unshare'):
+            raise EngineError('Se requiere unshare para aislar llama.cpp de la red')
+        return ['unshare', '-rn', '--'] + args
 
     def ensure(self, cancel=None):
         with self.lock:
@@ -147,6 +149,7 @@ class LlamaEngine:
                 try:
                     r = net.Stream('GET', 'http://localhost/health', timeout=2, unix=self.sock).json()
                     if r.get('status') == 'ok':
+                        self.sock.chmod(0o600)
                         break
                 except Exception:  # noqa: BLE001
                     pass
@@ -298,7 +301,9 @@ class OllamaEngine:
         return self.settings['ai']['local']['ollama_url']
 
     def env(self):
-        host = self.url().split('//', 1)[1]
+        if not net.loopback_url(self.url()) or net.urlsplit(self.url()).hostname != '127.0.0.1':
+            raise EngineError('Ollama gestionado solo puede escuchar en 127.0.0.1')
+        host = net.urlsplit(self.url()).netloc
         if not host.startswith('127.0.0.1:'):
             raise EngineError('Ollama gestionado solo puede escuchar en 127.0.0.1')
         e = dict(os.environ, OLLAMA_HOST=host, OLLAMA_MODELS=str(paths.MODELS_DIR / 'ollama'),

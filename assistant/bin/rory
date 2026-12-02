@@ -7,6 +7,7 @@
   rory chat [toggle|open|close]
   rory say "texto" [--conv N]  envía un mensaje y muestra la respuesta en streaming
   rory mode auto|local|cloud   cambia el modo de IA
+  rory diagnose                informe técnico sin historial, rutas ni claves
   rory unload                  libera la memoria del modelo local
   rory log                     registro del núcleo
   rory voice.listen            inicia escucha en la conversación reciente
@@ -151,6 +152,10 @@ def main():
         print(__doc__)
         return 0
     cmd, rest = a[0], a[1:]
+    if cmd == 'diagnose':
+        from core.diagnostics import report
+        print(json.dumps(report(), ensure_ascii=False, indent=2))
+        return 0
     if cmd == 'start':
         return start(rest)
     if cmd == 'stop':

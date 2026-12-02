@@ -110,7 +110,8 @@ function onEvent(ev) {
       break;
     case 'voice.overload': toast('La cola de voz se llenó. La respuesta completa está en el chat.'); break;
     case 'voice.provider':
-      if (ev.error) toast(ev.error + (ev.fallback ? ' · se usa la voz local' : ''), 5000);
+      if (ev.active) toast('Voz externa · ElevenLabs', 1600);
+      else if (ev.error) toast(ev.error + (ev.fallback ? ' · se usa la voz local' : ''), 5000);
       else if (ev.low && !S.elLowWarned) { S.elLowWarned = true; toast(`Quedan pocos créditos de ElevenLabs en tu presupuesto (${Math.round(ev.budget_left)})`, 6000); }
       break;
     case 'ui.show': post({ t: 'win', op: 'show' }); break;
@@ -270,7 +271,7 @@ function fillMsg(node, m) {
     body = window.md.render(m.content || '') + (streaming ? '<span class="caret"></span>' : '');
   }
   let note = '';
-  if (m.status === 'stopped') note = '<div class="state-note">— respuesta detenida</div>';
+  if (m.status === 'stopped') note = `<div class="state-note">${esc(meta.stop_reason || 'Respuesta detenida')}</div>`;
   if (m.status === 'interrupted') note = '<div class="state-note">— respuesta interrumpida (cierre inesperado)</div>';
   if (m.status === 'error') note = `<div class="err">${esc(meta.error || 'Error al generar la respuesta')}</div>`;
   const via = meta.via ? `<b>${esc(meta.via)}</b> · ${esc(prettyModel(meta.model))}${meta.ms ? ' · ' + fmtMs(meta.ms) : ''}` : '';
@@ -484,7 +485,10 @@ async function renderAI() {
   const cloud = el('div', 'card'); cloud.innerHTML = '<h3>NUBE</h3>';
   const cp = s.cloud.provider;
   cloud.appendChild(field('Proveedor', select(Object.entries(S.catalog.cloud).map(([k, v]) => [k, v.label]), cp,
-    v => setSetting({ ai: { cloud: { provider: v } } }).then(renderAI))));
+    v => setSetting({ ai: { cloud: { provider: v, external_consent: '' } } }).then(renderAI))));
+  cloud.append(sw('Autorizo enviar texto y contexto al proveedor de IA seleccionado',
+    s.cloud.external_consent === cp,
+    v => setSetting({ ai: { cloud: { external_consent: v ? cp : '' } } }).then(renderAI)));
   const mIn = el('input', 'inp'); mIn.value = s.cloud.models[cp] || ''; mIn.setAttribute('list', 'cmodels');
   const dl = el('datalist'); dl.id = 'cmodels'; for (const m of S.catalog.cloud[cp]?.models || []) { const o = el('option'); o.value = m; dl.appendChild(o); }
   mIn.onchange = () => setSetting({ ai: { cloud: { models: { [cp]: mIn.value.trim() } } } }, 'Modelo guardado');
@@ -839,6 +843,8 @@ async function renderTTSProvider(p, cfg, set) {
     ['offline', 'Solo local (sin Internet)'], ['silent', 'Silencioso (sin voz)']], cfg.tts_mode, v => set('tts_mode', v, true)),
     'Independiente del modelo de IA elegido. En «Silencioso» Rory solo escribe.'));
   if (cfg.tts_mode === 'offline' || cfg.tts_mode === 'silent') return;
+  card.append(sw('Autorizo enviar a ElevenLabs el texto de las respuestas habladas',
+    cfg.el_external_consent, v => set('el_external_consent', v, true)));
   let st;
   try { st = await call('voice.el.status'); } catch (e) { card.append(el('div', 'help', esc(e.message))); return; }
   const redraw = () => renderVoiceSettings();
@@ -852,8 +858,6 @@ async function renderTTSProvider(p, cfg, set) {
     if (!k.value.trim()) return;
     try {
       await call('secret.set', { provider: 'elevenlabs', value: k.value }); k.value = ''; toast('Clave guardada');
-      const r = await call('voice.el.refresh', {});
-      const errs = Object.values(r.errors || {}); if (errs.length) toast(errs[0], 6000);
     } catch (e) { toast(e.message, 5000); }
     redraw();
   };

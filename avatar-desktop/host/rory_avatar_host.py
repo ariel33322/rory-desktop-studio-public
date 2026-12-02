@@ -24,7 +24,8 @@ from avatar_pack import AvatarPack
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / 'engine'
 RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'rory-avatar'
-SOCK = RUNTIME / 'control.sock'
+SOCK = Path(os.environ['RORY_AVATAR_SOCK']) if os.environ.get('RORY_AVATAR_SOCK') else RUNTIME / 'control.sock'
+RUNTIME = SOCK.parent
 STATE_DIR = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'rory-avatar'
 ENGINE_FILES = {'stage.html', 'stage.bundle.js'}
 MIME = {'.vrm': 'model/gltf-binary', '.vrma': 'model/gltf-binary', '.glb': 'model/gltf-binary', '.json': 'application/json',
@@ -575,6 +576,8 @@ class Host:
     # ── IPC: socket Unix, JSON por líneas ────────────────────────────────
     def start_ipc(self):
         RUNTIME.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if RUNTIME.is_symlink() or RUNTIME.stat().st_uid != os.getuid():
+            raise PermissionError('El directorio IPC debe pertenecer al usuario y no puede ser un enlace')
         os.chmod(RUNTIME, 0o700)
         if SOCK.exists():
             try:

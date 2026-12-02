@@ -92,7 +92,7 @@ def unit():
     # configuración
     cfg = config.merge(config.DEFAULTS, {'ai': {'mode': 'hackear', 'temperature': 9}, 'chat': {'opacity': 0.1}})
     w = config.validate(cfg)
-    check('configuración inválida corregida', cfg['ai']['mode'] == 'auto' and cfg['ai']['temperature'] == 1.5 and cfg['chat']['opacity'] == 0.55 and len(w) == 1)
+    check('configuración inválida corregida', cfg['ai']['mode'] == 'local' and cfg['ai']['temperature'] == 1.5 and cfg['chat']['opacity'] == 0.55 and len(w) == 1)
     s = config.Settings()
     try:
         s.patch({'ai': {'comando_shell': 'rm -rf'}})
@@ -457,7 +457,7 @@ def fallback():
     async def run():
         core = service.Core()
         core.settings.data['ai'].update(simulate=False, mode='auto')
-        core.settings.data['ai']['cloud']['provider'] = 'gemini'
+        core.settings.data['ai']['cloud'].update(provider='gemini', external_consent='gemini')
         os.environ['RORY_GEMINI_API_KEY'] = 'clave-falsa'
         providers.ENDPOINT_OVERRIDE['gemini'] = 'http://127.0.0.1:9'      # puerto cerrado → sin conexión
         net.forget_reach()

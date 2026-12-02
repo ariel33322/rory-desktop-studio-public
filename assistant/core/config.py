@@ -11,6 +11,7 @@ DEFAULTS = {
         'mode': 'local',                 # auto | local | cloud
         'simulate': False,              # proveedor simulado (pruebas, sin red ni consumo)
         'cloud': {
+            'external_consent': '',      # recorded separately for the selected provider
             'provider': 'gemini',       # gemini | openai | anthropic | ollama-remote
             'models': {
                 'gemini': 'gemini-3.5-flash-lite',
@@ -72,7 +73,7 @@ DEFAULTS = {
         'wake': False, 'wake_threshold': 0.3, 'asr_threads': 2,
         # Proveedor de síntesis (fase 6). auto: ElevenLabs si hay clave y voz, con respaldo local;
         # online: solo ElevenLabs; offline: solo local (Piper/Supertonic/eSpeak); silent: sin síntesis.
-        'tts_mode': 'auto', 'el_fallback': True,
+        'tts_mode': 'offline', 'el_fallback': True, 'el_external_consent': False,
         'el_voice_id': '', 'el_voice_name': '', 'el_model': 'eleven_v4_turbo',
         'el_stability': 0.5, 'el_similarity': 0.75, 'el_style': 0.0, 'el_speed': 1.0, 'el_speaker_boost': True,
         'el_tags': True, 'el_tone': '',

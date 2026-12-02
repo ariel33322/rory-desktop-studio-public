@@ -39,6 +39,8 @@ def ensure():
     for d in (CONFIG, DATA, STATE, PERSONAS):
         d.mkdir(parents=True, exist_ok=True)
     RUNTIME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if RUNTIME.is_symlink() or not RUNTIME.is_dir() or RUNTIME.stat().st_uid != os.getuid():
+        raise PermissionError('El directorio IPC debe pertenecer al usuario y no puede ser un enlace')
     os.chmod(RUNTIME, 0o700)
     os.chmod(DATA, 0o700)
     os.chmod(CONFIG, 0o700)

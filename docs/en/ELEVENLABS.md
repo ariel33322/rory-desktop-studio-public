@@ -23,3 +23,5 @@ PCM arrives with character timestamps. Rory uses them to approximate lip movemen
 **Errors.** For 401, verify the key. For 402 or insufficient quota, verify balance and limits. For 403, check permissions and voice access. For 404, check the ID. For 422, check model settings. A 429 or network failure may trigger a temporary cooldown and local fallback. After a mid-sentence cut, existing audio plays as received and subsequent phrases can use fallback. Free-tier limitations can cover concurrency, voices and commercial use. Check your account terms before redistributing audio.
 
 Rory's code defaults are stability 0.5, similarity 0.75 and speed 1.0. Its initial estimated limits are 300 credits per day and 7,000 per period. Adjust those limits for your plan and verify the actual balance.
+
+Before using an external catalog or generation, select an online mode and give explicit consent for that provider. Saving a key does not consent to transmission. [Data and terms](../PRIVACY.md).

@@ -24,7 +24,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_accepted_charges_are_serialized_with_budget_checks(self):
         cfg = dict(config.DEFAULTS['voice'], el_voice_id='fixture', el_model='eleven_v4',
-                   el_budget_period=6, el_budget_day=6)
+                   el_budget_period=6, el_budget_day=6, el_external_consent=True)
         with tempfile.TemporaryDirectory() as directory, patch.object(paths, 'STATE', Path(directory)):
             engine = el.Engine()
             response = Mock()

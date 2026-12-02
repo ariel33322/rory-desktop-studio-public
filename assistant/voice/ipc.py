@@ -123,6 +123,9 @@ async def el_refresh(core, req):
     what = req.get('what') or ['subscription', 'models', 'voices']
     if not isinstance(what, list) or any(w not in ('subscription', 'models', 'voices') for w in what):
         raise ValueError('Consulta desconocida')
+    cfg = core.settings['voice']
+    if cfg['tts_mode'] not in ('auto', 'online') or cfg['el_external_consent'] is not True:
+        raise PermissionError('Activa y autoriza ElevenLabs en Ajustes → Voz')
     eng = core.voice.eleven
     if not eng.configured():
         raise ValueError('Primero guarda la clave de ElevenLabs')

@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE.parent))
 from core import paths  # noqa: E402
 
 UI = HERE / 'ui'
-AVATAR_STATE = Path.home() / '.local/state/rory-avatar/rory-mercury.json'
+AVATAR_STATE = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state')) / 'rory-avatar/default.json'
 
 
 def log(*a):
@@ -352,7 +352,7 @@ class Chat:
                 try:
                     Gio.AppInfo.launch_default_for_uri(url, None)
                 except GLib.Error as e:
-                    log('no se pudo abrir el enlace:', e.message)
+                    log('no se pudo abrir el enlace')
 
     # ── núcleo ─────────────────────────────────────────────────────────
     def connect_core(self):

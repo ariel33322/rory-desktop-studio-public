@@ -50,3 +50,5 @@ python3 install.py desinstalar
 ```
 
 Close the Studio instance through your session manager if it is still open. Uninstall removes managed files and retains personal data and models. [Details](MANUAL.md#installation-and-recovery).
+
+Before using an external catalog or generation, select an online mode and give explicit consent for that provider. Saving a key does not consent to transmission. [Data and terms](../PRIVACY.md).

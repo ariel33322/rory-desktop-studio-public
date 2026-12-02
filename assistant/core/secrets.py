@@ -127,7 +127,10 @@ def describe(provider):
 
 def redact(text):
     """Elimina cualquier clave conocida de un texto (registros, errores)."""
-    for v in list(_cache.values()):
-        if v and len(v) > 6:
+    values = list(_cache.values()) + [
+        os.environ.get(f"RORY_{p.upper().replace('-', '_')}_API_KEY") for p in PROVIDERS
+    ]
+    for v in sorted(filter(None, values), key=len, reverse=True):
+        if v:
             text = text.replace(v, '••••')
     return text

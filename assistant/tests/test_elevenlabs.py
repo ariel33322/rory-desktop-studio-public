@@ -22,6 +22,9 @@ CFG = {'el_voice_id': 'voz123', 'el_model': 'eleven_v4_turbo', 'el_stability': 0
        'el_budget_period': 7000, 'el_budget_day': 300, 'el_warn_pct': 20}
 
 
+CFG.update(el_external_consent=True, tts_mode='auto')
+
+
 class TextTests(unittest.TestCase):
     def test_llm_directions_never_spoken(self):
         raw = 'Hola [susurra] cariño *se ríe* {"emocion":"alegria"} ¿qué tal?'
@@ -275,6 +278,7 @@ class ControllerTests(Base):
 
     def cfg(self, **kw):
         c = self.voice.settings()
+        c.update(el_external_consent=True, tts_mode='auto')
         c.update(kw)
         return c
 

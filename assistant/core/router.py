@@ -32,6 +32,11 @@ class Router:
             return P.Ollama(self.settings, url=c['urls'].get('ollama-remote', '')), c['models'].get(name, '')
         return P.CLOUD[name](self.settings), c['models'].get(name, '')
 
+    def external_allowed(self):
+        ai = self.settings['ai']
+        cloud = ai['cloud']
+        return ai['mode'] != 'local' and cloud['external_consent'] == cloud['provider']
+
     def plan(self):
         """Lista ordenada de candidatos: [(proveedor, modelo, vía)]. Puede hacer una comprobación de red (≤1,5 s)."""
         ai = self.settings['ai']
@@ -41,6 +46,12 @@ class Router:
         if mode == 'local':
             p, m = self.local()
             return [(p, m, 'local')], None
+        if not self.external_allowed():
+            why = 'Falta autorizar el proveedor externo en Ajustes → IA'
+            if mode == 'cloud':
+                raise P.ProviderError('permission', why)
+            p, m = self.local()
+            return [(p, m, 'local')], why
         cp, cm = self.cloud()
         if mode == 'cloud':
             return [(cp, cm, 'nube')], None
@@ -55,7 +66,7 @@ class Router:
         ai = self.settings['ai']
         cp, cm = self.cloud()
         lp, lm = self.local()
-        c_ok, c_why = cp.check() if ai['mode'] != 'local' else (False, 'no se usa en modo local')
+        c_ok, c_why = cp.check() if self.external_allowed() else (False, 'red desactivada o proveedor sin autorizar')
         l_ok, l_why = lp.check()
         if ai['simulate']:
             active = {'via': 'simulado', 'provider': 'Simulado', 'model': 'rory-simulada'}
