@@ -84,3 +84,20 @@ hyprland.local.lua
 # Recursos gráficos de Rory pendientes de autorización
 **/rory-hyprland/assets/*.svg
 **/rory-hyprland/assets/rory-foreground.png
+
+# Runtime, model weights and user-owned resources
+/runtime/*
+!/runtime/voice-requirements.txt
+/models-llm/*
+!/models-llm/manifest.json
+*.vrm
+*.vrma
+*.glb
+*.gguf
+*.onnx
+*.blend
+**/secrets.json
+**/elevenlabs-catalog.json
+**/elevenlabs-usage.json
+**/tests/results/
+**/tests/captures/

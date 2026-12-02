@@ -1,0 +1,12 @@
+{
+  "imports": {
+    "three": "npm:three@0.177.0",
+    "three/addons/loaders/GLTFLoader.js": "npm:three@0.177.0/examples/jsm/loaders/GLTFLoader.js",
+    "three/addons/controls/OrbitControls.js": "npm:three@0.177.0/examples/jsm/controls/OrbitControls.js",
+    "@pixiv/three-vrm": "npm:@pixiv/three-vrm@3.4.2",
+    "@pixiv/three-vrm-animation": "npm:@pixiv/three-vrm-animation@3.4.2"
+  },
+  "tasks": {
+    "build": "deno bundle --platform=browser --format=esm --node-modules-dir=none --minify --output=stage.bundle.js stage.js"
+  }
+}

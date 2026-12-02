@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-COMPONENTS = ("rory", "base", "crimson-noir", "infinite-desktop", "skwd-wall")
+COMPONENTS = ("rory", "base", "crimson-noir", "infinite-desktop", "skwd-wall", "assistant")
 MAIN = ".config/hypr/hyprland.lua"
 MODULE = ".config/hypr/rory-distribution.lua"
 SKWD = ".local/share/rory-deck-native/"
@@ -71,6 +71,15 @@ def preflight(selected, packages):
             unavailable = [package for package in dependencies if not probe(["pacman", "-Q", package])]
             if unavailable:
                 print(f"Paquetes opcionales ausentes ({module}): " + ", ".join(unavailable))
+    if "assistant" in selected:
+        check = probe(["python3", "-c",
+                       "import sys, gi; assert sys.version_info >= (3, 12); "
+                       "[gi.require_version(n, v) for n, v in "
+                       "[('Gtk','3.0'), ('GtkLayerShell','0.1'), ('WebKit2','4.1'), ('Soup','3.0')]]; "
+                       "from gi.repository import Gtk, GtkLayerShell, WebKit2, Soup; import cairo; print('OK')"])
+        if check != "OK":
+            raise ValueError("Assistant requiere Python 3.12+, PyGObject, Pycairo, GTK 3, "
+                             "GtkLayerShell 0.1, WebKitGTK 4.1 y Soup 3. Usa el Python del sistema.")
     if not missing:
         return
     if packages and manager == "pacman":
@@ -142,6 +151,23 @@ def skwd_payloads(package_directory):
             yield SKWD + file.relative_to(unpacked).as_posix(), (origin.read_bytes(), origin.stat().st_mode & 0o777)
 
 
+APP = ".local/share/rory-assistant-app"
+def assistant_payloads():
+    manifest = json.loads((ROOT / "installer/assistant-files.json").read_text())
+    for name, digest in manifest.items():
+        file = ROOT / name
+        if not file.resolve().is_relative_to(ROOT) or file.is_symlink():
+            raise ValueError(f"Ruta inesperada del asistente: {name}")
+        data = file.read_bytes()
+        if sha(data) != digest:
+            raise ValueError(f"El archivo del asistente no coincide con la distribución: {name}")
+        yield f"{APP}/{name}", (data, file.stat().st_mode & 0o777)
+    for name, relative in (("rory", "assistant/bin/rory"), ("rory-avatar", "avatar-desktop/bin/rory-avatar"),
+                           ("rory-setup-local", "assistant/bin/setup-local"), ("rory-setup-voice", "assistant/bin/setup-voice")):
+        launcher = f'#!/bin/sh\nexec "$HOME/{APP}/{relative}" "$@"\n'
+        yield ".local/bin/" + name, (launcher.encode(), 0o755)
+
+
 class Installation:
     def __init__(self, home):
         self.home = home.resolve(strict=True)
@@ -186,12 +212,16 @@ class Installation:
 
     def plan(self, selected, integration, repair=False, skwd_packages=None):
         desired = {}
+        sources = json.loads((ROOT / "installer/component-files.json").read_text())
         for component in selected:
+            if component == "assistant":
+                desired.update(assistant_payloads())
+                continue
             tree = ROOT / "components" / component / "home"
-            for file in tree.rglob("*"):
-                if not file.is_file() or "__pycache__" in file.parts:
-                    continue
-                relative = file.relative_to(tree).as_posix()
+            for relative in sources[component]:
+                file = tree / relative
+                if not file.is_file() or not file.resolve().is_relative_to(tree.resolve()):
+                    raise ValueError(f"Archivo faltante o externo al componente: {component}/{relative}")
                 if relative.startswith(".config/hypr/") and file.suffix == ".lua":
                     relative = ".local/share/rory-desktop-studio/examples/" + file.name
                 if file.name.startswith(".") and file.suffix in {".ini", ".json"}:
@@ -327,7 +357,7 @@ def main():
         if args.skwd_paquetes and not shutil.which("bsdtar"):
             raise ValueError("Hace falta bsdtar para importar paquetes de Skwd")
         if args.action == "diagnostico":
-            preflight(["rory"], False)
+            preflight(args.componentes or ["rory"], False)
             return
         install = Installation(Path.home())
         if args.action == "restaurar":
@@ -341,7 +371,7 @@ def main():
                     raise ValueError("No hay una instalación administrada")
                 integration = tuple(install.old["integration"])
             else:
-                selected = list(COMPONENTS) if args.action == "completa" else args.componentes
+                selected = [c for c in COMPONENTS if c != "assistant"] if args.action == "completa" else args.componentes
                 if not selected:
                     desired = input("Componentes (" + ", ".join(COMPONENTS) + "): ").split()
                     if not desired or any(item not in COMPONENTS for item in desired):

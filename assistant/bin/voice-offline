@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Separate test core, no writes to the real config, no Hyprland bindings.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+work=$(mktemp -d "${XDG_RUNTIME_DIR:?Ejecuta esto desde la sesión gráfica}/rory-offline.XXXXXX")
+export RORY_HOME="$work"
+export RORY_RUNTIME="$work/run"
+export RORY_SECRETS_BACKEND=file
+mkdir -m 700 "$work/config"
+printf '%s\n' '{"ai":{"mode":"local","context":{"summaries":false}},"chat":{"shortcut":""},"voice":{"mic_enabled":true,"spoken":true,"shortcut":""}}' > "$work/config/settings.json"
+chmod 600 "$work/config/settings.json"
+printf 'En otra terminal:\nexport RORY_HOME=%q RORY_RUNTIME=%q\n' "$RORY_HOME" "$RORY_RUNTIME"
+printf 'cd %q\nbin/rory status\nbin/rory voice.listen\n' "$PWD"
+printf 'Registro privado: %s/core.out. Termina con Ctrl+C, bin/rory stop o en 600 s.\n' "$work"
+exec timeout --signal=TERM --kill-after=8s 600s unshare -rn -- python3 -m core.service > "$work/core.out" 2>&1

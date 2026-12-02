@@ -1,0 +1,5 @@
+{
+ "comment": "Gramática de Vosk para «Rory». Las palabras de relleno compiten con el nombre y absorben lo que suena parecido (sin ellas, Vosk oye «rory» en casi cualquier frase). Solo cuentan palabras del vocabulario del modelo.",
+ "accept": ["rory"],
+ "grammar": ["rory", "ahora", "oro", "loro", "lo", "o", "gloria", "historia", "memoria", "rosa", "rodrigo", "roma", "ruido", "hola", "oye", "otro", "toro", "coro", "moro", "lorena", "laura", "aurora", "horario", "rodilla", "reloj", "ropa", "rojo", "rato", "radio", "rubio", "corre", "morir", "mejor", "flor", "color", "calor", "señor", "amor", "por", "favor", "dolor", "error", "honor", "el", "la", "de", "que", "y", "en", "un", "una", "es", "no", "sí", "se", "me", "te", "mi", "tu", "con", "para", "como", "pero", "más", "muy", "bien", "qué", "cómo", "dónde", "cuándo", "hoy", "día", "días", "buenos", "buenas", "noches", "tarde", "gracias", "vale", "bueno", "claro", "eso", "esto", "aquí", "ya", "hay", "está", "estoy", "tengo", "quiero", "puedes", "hace", "hacer", "ver", "ir", "voy", "casa", "trabajo", "tiempo", "música", "chat", "abre", "pon", "dime", "cuéntame", "ayuda", "ayudas", "[unk]"]
+}

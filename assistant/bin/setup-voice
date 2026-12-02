@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Explicit install step. Run from a terminal with Internet access, without sudo.
+set -euo pipefail
+base=$(cd -- "$(dirname -- "$0")/../../runtime" && pwd)/voice
+mkdir -p "$base"/{voices,models,downloads}
+cd "$base"
+lock=../voice-requirements.txt
+fetch() {
+    local url=$1 dest=$2
+    if [[ ! -s "$dest" ]]; then
+        curl -fL --retry 2 --connect-timeout 10 --max-time 600 -o "$dest.part" "$url"
+        mv -- "$dest.part" "$dest"
+    fi
+}
+whisper_version=1.8.3
+voice_rev=0ca208afc2a2ee102b1e961e72e0a7e4907be3d0
+whisper_rev=d15393806e24a74f60827e23e986f0c10750b358
+voice_repo="https://huggingface.co/rhasspy/piper-voices/resolve/$voice_rev"
+stt_repo="https://huggingface.co/ggerganov/whisper.cpp/resolve/$whisper_rev"
+archive="downloads/whisper-v$whisper_version.tar.gz"
+fetch "https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v$whisper_version.tar.gz" "$archive"
+printf '%s  %s\n' 870ba21409cdf66697dc4db15ebdb13bc67037d76c7cc63756c81471d8f1731a "$archive" | sha256sum -c -
+if [[ ! -f whisper/CMakeLists.txt ]]; then
+    mkdir -p whisper
+    tar -xf "$archive" -C whisper --strip-components=1
+fi
+"${RORY_VOICE_PYTHON:-python3}" -m venv venv
+venv/bin/python -m pip --disable-pip-version-check --timeout 15 --retries 2 install --prefer-binary -r "$lock"
+venv/bin/cmake -S whisper -B whisper/build -G Ninja     -DCMAKE_MAKE_PROGRAM="$base/venv/bin/ninja" -DCMAKE_BUILD_TYPE=Release     -DGGML_VULKAN=OFF -DGGML_CUDA=OFF -DWHISPER_BUILD_TESTS=OFF
+venv/bin/cmake --build whisper/build --target whisper-cli --parallel 2
+for voice in es_MX-claude-high es_ES-sharvard-medium es_MX-ald-medium es_MX-ald-x_low; do
+    IFS=- read -r locale speaker quality <<<"$voice"
+    dir="es/$locale/$speaker/$quality"
+    for ext in onnx onnx.json; do
+        fetch "$voice_repo/$dir/$voice.$ext" "voices/$voice.$ext"
+    done
+    fetch "$voice_repo/$dir/MODEL_CARD" "voices/$voice.MODEL_CARD"
+done
+for model in tiny-q5_1 base-q5_1; do
+    fetch "$stt_repo/ggml-$model.bin" "models/ggml-$model.bin"
+done
+# Sumas publicadas por Hugging Face (X-Linked-ETag) en las revisiones fijadas arriba.
+sha256sum -c - <<'SUMS'
+3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0  voices/es_MX-claude-high.onnx
+234dc4cf0fdb53ccb76b9b2c4d7ef1330364762674c1b78c1b62d8608c528a54  voices/es_ES-sharvard-medium.onnx
+6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10  voices/es_MX-ald-medium.onnx
+d8aae54aee9eafb37fb85d6da676facafca31c2d84d11acdca1a5b6dd82b1df6  voices/es_MX-ald-x_low.onnx
+818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7  models/ggml-tiny-q5_1.bin
+422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  models/ggml-base-q5_1.bin
+SUMS
+# Copias derivadas con la salida de duraciones por fonema (para los vísemas). El original no se toca.
+for model in voices/*.onnx; do
+    [[ $model == *.aligned.onnx ]] && continue
+    aligned=${model%.onnx}.aligned.onnx
+    [[ -s $aligned ]] || venv/bin/python -m piper.patch_voice_with_alignment "$model" --output "$aligned"
+done
+# Supertonic 3 (int8, empaquetado por sherpa-onnx). Código MIT; pesos OpenRAIL-M.
+sherpa=https://github.com/k2-fsa/sherpa-onnx/releases/download
+st=sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+fetch "$sherpa/tts-models/$st.tar.bz2" "downloads/$st.tar.bz2"
+echo "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427  downloads/$st.tar.bz2" | sha256sum -c -
+if [[ ! -s supertonic/tts.json ]]; then
+    mkdir -p supertonic
+    tar -xjf "downloads/$st.tar.bz2" -C supertonic --strip-components=1 --no-same-owner
+fi
+# Reconocimiento de voz: NVIDIA NeMo FastConformer CTC español, int8 (sherpa-onnx). Licencia CC-BY-4.0.
+nemo=sherpa-onnx-nemo-fast-conformer-ctc-es-1424-int8
+fetch "$sherpa/asr-models/$nemo.tar.bz2" "downloads/$nemo.tar.bz2"
+echo "75053ea480a95eb9df7831cf085e016dbde34fb99d017a85faec964bef395b6f  downloads/$nemo.tar.bz2" | sha256sum -c -
+if [[ ! -s asr-nemo/model.int8.onnx ]]; then
+    mkdir -p asr-nemo
+    tar -xjf "downloads/$nemo.tar.bz2" -C asr-nemo --no-same-owner --exclude='*test_wavs*'
+    mv asr-nemo/*/model.int8.onnx asr-nemo/*/tokens.txt asr-nemo/ && rmdir asr-nemo/*/ 2>/dev/null || true
+fi
+# Reconocimiento de voz predeterminado: zipformer en streaming español (Kroko, sherpa-onnx). Licencia CC-BY-SA.
+kroko=sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06
+fetch "$sherpa/asr-models/$kroko.tar.bz2" "downloads/$kroko.tar.bz2"
+echo "31b2230a95d23290b308b393da930015a4b2105cb3abb9367aed35f7fcf29cf1  downloads/$kroko.tar.bz2" | sha256sum -c -
+if [[ ! -s asr-kroko/encoder.onnx ]]; then
+    mkdir -p asr-kroko
+    tar -xjf "downloads/$kroko.tar.bz2" -C asr-kroko --no-same-owner --exclude='*test_wavs*'
+    mv asr-kroko/*/*.onnx asr-kroko/*/tokens.txt asr-kroko/*/README.md asr-kroko/ && rmdir asr-kroko/*/ 2>/dev/null || true
+fi
+# Activación por nombre: Vosk small es 0.42 (Apache-2.0). alphacephei no publica sumas: se fija la obtenida
+# en la primera descarga verificada (2026-12-01).
+vzip=vosk-model-small-es-0.42.zip
+fetch "https://alphacephei.com/vosk/models/$vzip" "downloads/$vzip"
+echo "09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f  downloads/$vzip" | sha256sum -c -
+if [[ ! -s wake/am/final.mdl ]]; then
+    rm -rf wake.tmp && mkdir -p wake.tmp
+    venv/bin/python -I -m zipfile -e "downloads/$vzip" wake.tmp
+    mv wake.tmp/vosk-model-small-es-0.42 wake && rmdir wake.tmp
+fi
+# Kroko: copia del codificador con el grafo ya simplificado (plegado de constantes, nivel básico de ONNX Runtime).
+# Mismas transcripciones en las 99 pruebas (fase5-asr.json); la carga baja de ~8,4 s a ~6,2 s.
+if [[ ! -s asr-kroko/encoder.opt.onnx ]]; then
+    venv/bin/python -I -c '
+import sys, onnxruntime as ort
+o = ort.SessionOptions()
+o.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+o.optimized_model_filepath = sys.argv[2]
+ort.InferenceSession(sys.argv[1], o, providers=["CPUExecutionProvider"])
+' asr-kroko/encoder.onnx asr-kroko/encoder.opt.tmp && mv asr-kroko/encoder.opt.tmp asr-kroko/encoder.opt.onnx
+fi
+venv/bin/python -m pip freeze --all > versions.txt
+sha256sum "$archive" downloads/*.tar.bz2 whisper/build/bin/whisper-cli voices/* models/* supertonic/*.onnx \
+    supertonic/*.bin supertonic/tts.json asr-nemo/model.int8.onnx asr-nemo/tokens.txt \
+    asr-kroko/*.onnx asr-kroko/tokens.txt \
+    wake/am/final.mdl wake/graph/*.fst > files.sha256
+sha256sum -c files.sha256

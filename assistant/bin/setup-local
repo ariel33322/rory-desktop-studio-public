@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Install checksum-pinned llama.cpp and a GGUF without installing system packages."""
+import argparse
+import hashlib
+import json
+import os
+import platform
+import shutil
+import tarfile
+import tempfile
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+BUILD = "b12681"
+ASSETS = {
+    "cpu": ("ubuntu-x64", "61f04060b691efc99708ff9ca59564a24de3073543f35b1c084e1b8cb73e6da0"),
+    "vulkan": ("ubuntu-vulkan-x64", "dda5771ed13276ad51fa79555c97b10a4f39f8f47ddbdeba5e300af4a984cb10"),
+}
+
+
+def verified(file, digest):
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest() == digest
+
+
+def download(url, target, digest):
+    if target.exists():
+        if verified(target, digest):
+            return
+        raise ValueError(f"SHA-256 incorrecto. Aparta el archivo antes de reintentar: {target}")
+    with tempfile.NamedTemporaryFile(dir=target.parent) as temporary:
+        with urllib.request.urlopen(url, timeout=40) as response:
+            shutil.copyfileobj(response, temporary)
+        temporary.flush()
+        if not verified(Path(temporary.name), digest):
+            raise ValueError(f"SHA-256 incorrecto: {target.name}")
+        os.link(temporary.name, target)
+
+
+def main():
+    manifest = json.loads((ROOT / "models-llm/manifest.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=ASSETS, default="cpu")
+    parser.add_argument("--model", choices=manifest, default="Qwen3.5-2B-Q4_K_M.gguf")
+    args = parser.parse_args()
+    if platform.system() != "Linux" or platform.machine() != "x86_64":
+        parser.error("Los binarios fijados requieren Linux x86_64. Consulta la guía para compilar en otra plataforma.")
+    runtime = ROOT / "runtime"
+    runtime.mkdir(exist_ok=True)
+    variant, digest = ASSETS[args.backend]
+    name = f"llama-{BUILD}-bin-{variant}.tar.gz"
+    archive = runtime / name
+    try:
+        download(f"https://github.com/ggml-org/llama.cpp/releases/download/{BUILD}/{name}", archive, digest)
+        target = runtime / ("llama-" + args.backend)
+        if not target.exists():
+            with tempfile.TemporaryDirectory(dir=runtime) as directory:
+                with tarfile.open(archive) as bundle:
+                    bundle.extractall(directory, filter="data")
+                unpacked = Path(directory) / f"llama-{BUILD}"
+                if not (unpacked / "llama-server").is_file():
+                    raise ValueError("El paquete verificado no contiene llama-server")
+                unpacked.rename(target)
+        if not (target / "llama-server").is_file():
+            raise ValueError(f"Falta llama-server. Aparta la instalación incompleta: {target}")
+        spec = manifest[args.model]
+        download(f"https://huggingface.co/{spec['repo']}/resolve/main/{args.model}",
+                 ROOT / "models-llm" / args.model, spec["sha256"])
+    except (OSError, ValueError, tarfile.TarError) as error:
+        parser.exit(1, f"Rory: {error}\n")
+    print(f"Modelo verificado: {args.model}. Selecciona el modelo y dispositivo desde Ajustes → IA.")
+
+
+if __name__ == "__main__":
+    main()

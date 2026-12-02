@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Cliente de terminal de Rory Assistant.
+
+  rory start [--no-avatar]     arranca el núcleo (y el avatar si no está en marcha)
+  rory stop [--all]            detiene el núcleo (--all: también el avatar)
+  rory status                  estado del núcleo, proveedor, motor local, avatar y chat
+  rory chat [toggle|open|close]
+  rory say "texto" [--conv N]  envía un mensaje y muestra la respuesta en streaming
+  rory mode auto|local|cloud   cambia el modo de IA
+  rory unload                  libera la memoria del modelo local
+  rory log                     registro del núcleo
+  rory voice.listen            inicia escucha en la conversación reciente
+  rory voice.end               termina la toma y transcribe
+  rory voice.preview            reproduce la voz configurada
+  rory voice.cancel             interrumpe captura, generación o reproducción
+  rory voice.status             estado de voz y atajo
+  rory voice.devices            entradas y salidas de PipeWire
+  rory raw '{"cmd": ...}'      orden IPC tal cual
+Códigos de salida: 0 bien · 1 fallo · 2 núcleo no disponible.
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from core import paths  # noqa: E402
+
+AVATAR_CLI = ROOT.parent / 'avatar-desktop' / 'bin' / 'rory-avatar'
+
+
+def connect():
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(str(paths.CORE_SOCK))
+    return s
+
+
+def lines(s):
+    buf = b''
+    while True:
+        c = s.recv(65536)
+        if not c:
+            return
+        buf += c
+        while b'\n' in buf:
+            line, buf = buf.split(b'\n', 1)
+            if line.strip():
+                yield json.loads(line)
+
+
+def call(req, timeout=150):
+    try:
+        s = connect()
+    except OSError:
+        print(json.dumps({'ok': False, 'error': 'el núcleo no está en marcha (rory start)'}, ensure_ascii=False))
+        sys.exit(2)
+    s.settimeout(timeout)
+    req.setdefault('id', 1)
+    s.sendall((json.dumps(req, ensure_ascii=False) + '\n').encode())
+    for msg in lines(s):
+        if 'ev' not in msg and msg.get('id') == req['id']:
+            s.close()
+            return msg
+    return {'ok': False, 'error': 'sin respuesta'}
+
+
+def running():
+    try:
+        connect().close()
+        return True
+    except OSError:
+        return False
+
+
+def start(args):
+    if running():
+        print('el núcleo ya está en marcha')
+    else:
+        paths.ensure()
+        logf = open(paths.STATE / 'core.out', 'a')
+        subprocess.Popen([sys.executable, '-m', 'core.service'], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=logf,
+                         stderr=subprocess.STDOUT, start_new_session=True)
+        for _ in range(50):
+            if running():
+                break
+            time.sleep(0.1)
+        print('núcleo en marcha' if running() else 'el núcleo no arrancó: revisa ' + str(paths.LOG))
+    avatar_data = Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local/share')) / 'rory-avatar/avatars/default'
+    if '--no-avatar' not in args and AVATAR_CLI.exists() and (avatar_data / 'avatar.json').is_file():
+        r = subprocess.run([str(AVATAR_CLI), 'ping'], capture_output=True, text=True)
+        if r.returncode == 2:
+            subprocess.run([str(AVATAR_CLI), 'start'])
+    return 0 if running() else 1
+
+
+def stop(args):
+    rc = 0
+    if running():
+        r = call({'cmd': 'quit'})
+        for _ in range(50):
+            if not running():
+                break
+            time.sleep(0.1)
+        print('núcleo detenido' if not running() else 'el núcleo no se detuvo')
+        rc = 0 if not running() else 1
+    else:
+        print('el núcleo no estaba en marcha')
+    if '--all' in args and AVATAR_CLI.exists():
+        subprocess.run([str(AVATAR_CLI), 'stop'])
+    return rc
+
+
+def say(args):
+    conv = None
+    if '--conv' in args:
+        i = args.index('--conv')
+        conv = int(args[i + 1])
+        args = args[:i] + args[i + 2:]
+    text = ' '.join(args)
+    try:
+        s = connect()
+    except OSError:
+        print('el núcleo no está en marcha (rory start)')
+        return 2
+    s.sendall((json.dumps({'cmd': 'subscribe', 'id': 1}) + '\n' + json.dumps({'cmd': 'chat.send', 'id': 2, 'text': text, 'conv': conv}, ensure_ascii=False) + '\n').encode())
+    target = None
+    for msg in lines(s):
+        if 'ev' not in msg and msg.get('id') == 2:
+            if not msg['ok']:
+                print('error:', msg['error'])
+                return 1
+            target = msg['result']['msg']
+        ev = msg.get('ev')
+        if ev == 'msg.delta' and msg['id'] == target:
+            print(msg['text'], end='', flush=True)
+        if ev == 'msg.done' and msg['msg']['id'] == target:
+            m = msg['msg']['meta']
+            print(f"\n\n[{m.get('via')} · {m.get('model')} · {m.get('ms')} ms · {msg['msg']['status']}"
+                  f"{' · ' + m['error'] if m.get('error') else ''} · conv {msg['msg']['conv_id']}]")
+            return 0 if msg['msg']['status'] == 'ok' else 1
+    return 1
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ('-h', '--help', 'help'):
+        print(__doc__)
+        return 0
+    cmd, rest = a[0], a[1:]
+    if cmd == 'start':
+        return start(rest)
+    if cmd == 'stop':
+        return stop(rest)
+    if cmd == 'say':
+        return say(rest)
+    if cmd == 'log':
+        os.execvp('tail', ['tail', '-n', '60', '-f', str(paths.LOG)])
+    if cmd == 'chat':
+        sub = rest[0] if rest else 'toggle'
+        if not running():
+            start(['--no-avatar'])
+        r = call({'cmd': f'ui.{sub}'})
+    elif cmd == 'status':
+        r = call({'cmd': 'status'})
+    elif cmd == 'mode':
+        r = call({'cmd': 'settings.set', 'changes': {'ai': {'mode': rest[0]}}})
+    elif cmd == 'unload':
+        r = call({'cmd': 'engine.unload'})
+    elif cmd == 'raw':
+        r = call(json.loads(rest[0]))
+    else:
+        r = call({'cmd': cmd, **dict(x.split('=', 1) for x in rest)})
+    print(json.dumps(r, ensure_ascii=False, indent=1))
+    return 0 if r.get('ok') else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

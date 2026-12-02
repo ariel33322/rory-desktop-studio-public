@@ -1,0 +1,42 @@
+{
+ "qwen2.5-0.5b-instruct-q4_k_m.gguf": {
+  "repo": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+  "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "bytes": 491400032
+ },
+ "qwen2.5-1.5b-instruct-q4_k_m.gguf": {
+  "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+  "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "bytes": 1117320736
+ },
+ "Qwen3.5-0.8B-Q4_K_M.gguf": {
+  "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+  "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+  "bytes": 532517120
+ },
+ "LiquidAI_LFM2.5-1.2B-Instruct-Q4_K_M.gguf": {
+  "repo": "bartowski/LiquidAI_LFM2.5-1.2B-Instruct-GGUF",
+  "sha256": "baaf531531f397456e46b89554fd66f30ec84b57d5b0cfd6365785cd3db12a97",
+  "bytes": 730895712
+ },
+ "gemma-3-1b-it-Q4_K_M.gguf": {
+  "repo": "ggml-org/gemma-3-1b-it-GGUF",
+  "sha256": "8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135",
+  "bytes": 806058240
+ },
+ "Qwen3.5-2B-Q4_K_M.gguf": {
+  "repo": "unsloth/Qwen3.5-2B-GGUF",
+  "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+  "bytes": 1280835840
+ },
+ "qwen2.5-3b-instruct-q4_k_m.gguf": {
+  "repo": "Qwen/Qwen2.5-3B-Instruct-GGUF",
+  "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+  "bytes": 2104932768
+ },
+ "Qwen3.5-4B-Q4_K_M.gguf": {
+  "repo": "unsloth/Qwen3.5-4B-GGUF",
+  "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+  "bytes": 2740937888
+ }
+}

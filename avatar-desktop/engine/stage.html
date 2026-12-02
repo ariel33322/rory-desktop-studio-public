@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>Avatar</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; opacity: 0; transform: translateY(5%) scale(.97);
+    transform-origin: 50% 100%; transition: opacity .55s ease-out, transform .65s cubic-bezier(.2,.8,.25,1); }
+  body.shown canvas { opacity: 1; transform: none; }
+  body:not(.shown) canvas { transition: opacity .5s ease-in, transform .6s ease-in; }
+  #mic { position: absolute; bottom: 12px; left: 50%; translate: -50%;
+    padding: 4px 9px; border-radius: 4px; background: #25121dee; color: #ffd6e1;
+    font: 12px system-ui; white-space: nowrap; pointer-events: none; }
+</style>
+<body>
+<canvas id="c"></canvas>
+<div id="mic" hidden>Micrófono activo</div>
+<script type="module" src="stage.bundle.js"></script>
+</body>
+</html>
