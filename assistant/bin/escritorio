@@ -1,0 +1,320 @@
+#!/usr/bin/python3 -I
+"""Acciones sencillas del escritorio en un solo paso y comprobadas.
+escritorio ventanas | abrir PROGRAMA|URL|ARCHIVO | cerrar PROGRAMA [parte del título] | musica play|pausa|siguiente|anterior|para|que|cerrar (la pestaña de YouTube que abrió Rory)
+musica poner|ver 'canción, artista o género' (ver: en el navegador, siempre en la misma pestaña) | volumen N|+N|-N|mudo|sonido | brillo N|+N|-N | buscar SITIO 'texto' | existe PROGRAMA | ir PROGRAMA | modo normal|juego|estudio|cine|noche|estado | activa | cerrar-activa [CLASE]"""
+import urllib.parse, configparser, json, os, re, shlex, socket, subprocess, sys, time, unicodedata
+from pathlib import Path
+
+def llano(t): return ''.join(c for c in unicodedata.normalize('NFD', t.lower()) if not unicodedata.combining(c)).strip()
+def corre(*a): return subprocess.run(a, capture_output=True, text=True, timeout=10)
+def fin(t, mal=False): print(t); sys.exit(1 if mal else 0)
+def ventanas(): return [w for w in json.loads(corre('hyprctl', 'clients', '-j').stdout or '[]') if w.get('mapped', True)]
+
+def programas():
+    for d in [Path.home()/'.local/share', *map(Path, os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':')), Path('/usr/share')]:
+        for f in sorted((d/'applications').glob('*.desktop')) if (d/'applications').is_dir() else ():
+            c = configparser.RawConfigParser(strict=False, delimiters=('=',)); c.optionxform = str
+            try: c.read(f, encoding='utf-8'); e = dict(c['Desktop Entry'])
+            except (configparser.Error, KeyError, UnicodeDecodeError, OSError): continue
+            if e.get('Type', 'Application') == 'Application' and e.get('Exec') and e.get('Hidden') != 'true': yield f.stem, e
+
+def busca(n):
+    """El programa instalado que mejor coincide: nombre exacto, identificador o el principio de su nombre."""
+    n, mejor = llano(n), None
+    for id, e in programas():
+        nombres = [llano(e.get(k, '')) for k in ('Name', 'Name[es]')]; i = llano(id)
+        nota = 4 if n in nombres else 3 if n in (i, i.split('.')[-1]) else 2 if n == os.path.basename(shlex.split(e['Exec'])[0]).lower() else 1 if any(x.startswith(n + ' ') for x in nombres) else 0
+        nota = nota*2 - (e.get('NoDisplay') == 'true')
+        if nota > 0 and (not mejor or nota > mejor[0]): mejor = (nota, id, e)
+    return mejor and mejor[1:]
+
+def lanza(e, *extra):
+    a = [x for x in shlex.split(e['Exec']) if not re.fullmatch('%[a-zA-Z]', x)]
+    r = corre('systemd-run', '--user', '--collect', '--quiet', '--', *a, *extra)
+    if r.returncode: fin('No se pudo abrir: ' + r.stderr.strip()[:300], True)
+
+def suyas(n):
+    n = llano(n); p = busca(n); clases = {n, n + '-browser', n + '-desktop'}
+    if p: clases |= {llano(p[0]), llano(p[1].get('StartupWMClass') or p[0])}
+    return [w for w in ventanas() if {llano(w['class']), llano(w['class']).split('.')[-1], llano(w['initialClass'])} & clases]
+
+def abrir(q):
+    f = Path(urllib.parse.unquote(q[7:]) if q.startswith('file://') else q).resolve()
+    if q.startswith('file://') or '/' in q and '://' not in q or f.is_file():
+        if not f.is_file(): fin('No existe ese archivo', True)
+        if f.suffix.lower() in ('.desktop', '.sh', '.appimage', '.exe') or os.access(f, os.X_OK): fin('Eso es un programa, no un documento', True)
+        if f.suffix.lower() not in ('.html', '.htm'):
+            r = corre('systemd-run', '--user', '--collect', '--quiet', '--', 'xdg-open', str(f)); fin('Abierto: ' + f.name if not r.returncode else 'No se pudo abrir', bool(r.returncode))
+        q = f.as_uri()
+    if re.match('(https?|file)://', q):
+        n = corre('xdg-settings', 'get', 'default-web-browser').stdout.strip().removesuffix('.desktop')
+        e = next((e for i, e in programas() if i == n), None)
+        if not e: fin('No encuentro el navegador predeterminado', True)
+        lanza(e, q); fin('Abierto en el navegador: ' + q)
+    p = busca(q)
+    if not p: fin(f'No hay ningún programa instalado llamado «{q}»', True)
+    if p[1].get('Terminal') == 'true': fin(f'«{q}» es un programa de terminal: necesita otra orden', True)
+    antes = len(ventanas()); lanza(p[1])
+    for _ in range(40):
+        time.sleep(.1)
+        if len(ventanas()) > antes: fin(f'Abierto: {p[1]["Name"]}')
+    fin(f'{p[1]["Name"]} se inició, pero todavía no muestra una ventana nueva')
+
+def cerrar(q, titulo=''):
+    v = [w for w in suyas(q) if llano(titulo) in llano(w['title'])]
+    if not v: fin(f'No hay ventanas abiertas de «{q}»' + (f' con «{titulo}»' if titulo else ''))
+    for w in v:
+        d = 'address:' + w['address']
+        r = corre('hyprctl', 'dispatch', f'hl.dsp.window.close({{window = "{d}"}})')      # Hyprland con configuración en Lua
+        if r.stdout.strip() != 'ok': corre('hyprctl', 'dispatch', 'closewindow', d)
+    ids = {w['address'] for w in v}
+    for _ in range(30):
+        time.sleep(.1); quedan = [w for w in ventanas() if w['address'] in ids]
+        if not quedan: fin(f'Cerrado: {len(v)} ventana{"s" * (len(v) > 1)} de {q}')
+    fin(f'{len(quedan)} de {len(v)} siguen abiertas; quizá piden confirmación en la pantalla', True)
+
+def cierra_activa(clase=''):
+    """clase: la que se vio al pedirlo; si ya hay otra delante, no se cierra nada."""
+    w = json.loads(corre('hyprctl', 'activewindow', '-j').stdout or '{}')
+    if not w.get('address'): fin('No hay ninguna ventana activa', True)
+    if clase and w['class'] != clase: fin('La ventana activa cambió. No cerré nada', True)
+    d = 'address:' + w['address']
+    if corre('hyprctl', 'dispatch', f'hl.dsp.window.close({{window = "{d}"}})').stdout.strip() != 'ok': corre('hyprctl', 'dispatch', 'closewindow', d)
+    for _ in range(30):
+        time.sleep(.1)
+        if all(x['address'] != w['address'] for x in ventanas()): fin('Cerrada: ' + w['class'])
+    fin('Sigue abierta; quizá pide confirmación en la pantalla', True)
+
+def ir(q):
+    v = suyas(q)
+    if not v: fin(f'No hay ventanas abiertas de «{q}»', True)
+    d = 'address:' + min(v, key=lambda w: w.get('focusHistoryID', 0))['address']
+    if corre('hyprctl', 'dispatch', f'hl.dsp.focus({{window = "{d}"}})').stdout.strip() != 'ok': corre('hyprctl', 'dispatch', 'focuswindow', d)
+    time.sleep(.1); w = json.loads(corre('hyprctl', 'activewindow', '-j').stdout or '{}')
+    fin('Delante: ' + q if 'address:' + w.get('address', '') == d else 'No se pudo cambiar de ventana', 'address:' + w.get('address', '') != d)
+
+# ---- música sin navegador: mpv con lo que encuentre yt-dlp, en su propia unidad ----
+SON = os.environ.get('XDG_RUNTIME_DIR', '/tmp') + '/rory-musica.sock'
+
+def mpv(*orden):
+    """Una orden al reproductor. None si no está abierto."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3); s.connect(SON); s.sendall(json.dumps(dict(command=orden, request_id=7)).encode() + b'\n')
+            for l in s.makefile():
+                r = json.loads(l)
+                if r.get('request_id') == 7: return r.get('data') if r['error'] == 'success' else False
+    except (OSError, ValueError): return None
+
+def poner(q):
+    corre('systemctl', '--user', 'stop', 'rory-musica.service')
+    if os.path.exists(SON): os.unlink(SON)
+    r = corre('systemd-run', '--user', '--collect', '--quiet', '--unit=rory-musica', '--', 'mpv', '--no-config', '--no-video', '--no-terminal', '--ytdl-format=bestaudio/best',
+              '--input-ipc-server=' + SON, *(['--ao=null'] if os.environ.get('ESCRITORIO_MUDO') else []), '--', 'ytdl://ytsearch5:' + q)
+    if r.returncode: fin('No se pudo abrir el reproductor', True)
+    for _ in range(100):
+        time.sleep(.2)
+        if (mpv('get_property', 'time-pos') or 0) > 0:
+            if not os.environ.get('ESCRITORIO_MUDO'): corre('playerctl', 'pause')
+            fin('Suena: ' + str(mpv('get_property', 'media-title')))
+        if corre('systemctl', '--user', 'is-active', 'rory-musica.service').stdout.strip() not in ('active', 'activating'): break
+    corre('systemctl', '--user', 'stop', 'rory-musica.service'); fin(f'No encontré música de «{q}» o no hay internet', True)
+
+# ---- una sola pestaña de YouTube: la que abrió Rory. Las de la persona no se tocan ----
+MIA = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp'))/'rory-youtube.json'
+PUENTE = ('busctl', '--user', '--timeout=3', '--json=short', 'call', 'org.kde.plasma.browser_integration', '/TabsRunner', 'org.kde.krunner1')
+NAVEGADORES = ('brave', 'firefox', 'chrom', 'vivaldi', 'opera', 'edge', 'zen', 'librewolf', 'waterfox')
+
+def pestanas():
+    """{id: título} de las pestañas de YouTube, por la extensión Plasma Integration. None si no está."""
+    try:
+        corre(*PUENTE, 'Teardown')          # sin esto repite la lista de la consulta anterior
+        return {m[0]: m[1] for m in json.loads(corre(*PUENTE, 'Match', 's', 'youtube').stdout)['data'][0]
+                if re.match(r'https://(www\.|music\.)?youtube\.com/', m[5].get('subtext', {}).get('data', ''))}
+    except (ValueError, KeyError, IndexError, TypeError, subprocess.TimeoutExpired): return None
+
+def dueno():
+    """Los números de pestaña solo valen mientras el navegador siga siendo el mismo."""
+    return corre('busctl', '--user', 'call', 'org.freedesktop.DBus', '/', 'org.freedesktop.DBus', 'GetNameOwner', 's', 'org.kde.plasma.browser_integration').stdout.strip()
+
+def estado_mia():
+    try:
+        d = json.loads(MIA.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError): return {}
+
+def mia(hay):
+    d = estado_mia()
+    return d['id'] if hay and d.get('id') in hay and d.get('de') == dueno() else None
+
+def quita_pestana(id):
+    """La trae al frente, comprueba que es esa y la cierra. Ante la duda no cierra nada."""
+    for _ in range(3):
+        titulo = (pestanas() or {}).get(id)
+        if not titulo: return False
+        corre(*PUENTE, 'Run', 'ss', id, '')
+        for _ in range(10):
+            time.sleep(.1); w = json.loads(corre('hyprctl', 'activewindow', '-j').stdout or '{}')
+            if any(b in llano(w.get('class', '')) for b in NAVEGADORES) and w.get('title', '').startswith(titulo + ' - '): break
+        else: continue          # el título pudo cambiar mientras cargaba
+        d = 'address:' + w['address']
+        if corre('hyprctl', 'dispatch', f'hl.dsp.send_shortcut({{mods = "CTRL", key = "W", window = "{d}"}})').stdout.strip() != 'ok': corre('hyprctl', 'dispatch', 'sendshortcut', f'CTRL, W, {d}')
+        for _ in range(15):
+            time.sleep(.1)
+            if id not in (pestanas() or {}): return True
+        return False
+    return False
+
+def vistos():
+    return [v for v in estado_mia().get('vistos', []) if isinstance(v, str) and re.fullmatch(r'[\w-]{11}', v)]
+
+def cola_mia():
+    return [(v, t) for v, t in (x for x in estado_mia().get('cola', []) if isinstance(x, list) and len(x) == 2)
+            if isinstance(v, str) and isinstance(t, str) and re.fullmatch(r'[\w-]{11}', v)]
+
+def muestra(e, url, historia=None, cola=None):
+    """Abre url en la pestaña de Rory: primero la nueva y luego cierra la anterior, para no cerrar nunca el navegador. True si la reutilizó."""
+    antes = pestanas(); vieja = mia(antes)
+    lanza(e, url)
+    if antes is None:
+        # Si el navegador estaba cerrado, Plasma Integration tarda un par de segundos en registrarse.
+        for i in range(24):
+            time.sleep(.25); hay = pestanas()
+            if hay:
+                nuevas = list(hay)
+                break
+            if i >= 12 and not dueno(): return False
+        else: return False
+    else:
+        for _ in range(40):
+            time.sleep(.25); nuevas = [i for i in pestanas() or {} if i not in antes]
+            if nuevas: break
+        else: return False
+    nueva = nuevas[0]; hecho = False
+    if vieja:
+        hecho = quita_pestana(vieja)
+        if nueva not in (pestanas() or {}): nueva = vieja      # mismo título: quedó la otra
+        corre(*PUENTE, 'Run', 'ss', nueva, '')
+    prev_h = vistos() if historia is None else historia
+    prev_c = cola_mia() if cola is None else cola
+    MIA.write_text(json.dumps(dict(id=nueva, de=dueno(), vistos=prev_h[-40:], cola=[[v, t] for v, t in prev_c[:15]])))
+    return hecho
+
+def cierra_mia():
+    id = mia(pestanas())
+    if not id: fin('No tengo ninguna pestaña de YouTube abierta por mí; las tuyas no las toco', True)
+    if not quita_pestana(id): fin('No pude cerrar la pestaña de YouTube', True)
+    MIA.unlink(missing_ok=True); fin('Cerré la pestaña de YouTube')
+
+def navegador():
+    n = corre('xdg-settings', 'get', 'default-web-browser').stdout.strip().removesuffix('.desktop')
+    return next((e for i, e in programas() if i == n), None) or fin('No encuentro el navegador predeterminado', True)
+
+def salta(q):
+    """Brave no ofrece siguiente ni anterior de YouTube: usa la cola actual o la mezcla del que suena, sin repetir, o vuelve al de antes."""
+    m = re.search(r'youtube\.com/(?:watch\?(?:.*&)?v=|shorts/)([\w-]{11})', corre('playerctl', '-p', 'plasma-browser-integration', 'metadata', 'xesam:url').stdout)
+    h = vistos()
+    if not m:
+        if q == 'anterior' and mia(pestanas()) and h:
+            id = h[-1]
+            e = navegador(); corre('playerctl', '-p', 'plasma-browser-integration', 'pause')
+            muestra(e, f'https://www.youtube.com/watch?v={id}&list=RD{id}', h); fin('Volví al video anterior')
+        return
+    actual = m[1]
+    if q == 'anterior':
+        h = h[:h.index(actual)] if actual in h else h
+        if not h: fin('No recuerdo ningún video anterior', True)
+        id, dice, cola = h[-1], 'Volví al video anterior', None
+    else:
+        h = [v for v in h if v != actual] + [actual]
+        cola_actual = cola_mia()
+        id, dice, cola = None, '', None
+        if any(v == actual for v, _ in cola_actual):
+            id, dice = next(((v, 'Ahora: ' + t) for v, t in cola_actual if v not in h), (None, ''))
+        if not id:
+            try: r = subprocess.run(['yt-dlp', '--no-config', '--flat-playlist', '--playlist-items', '2-25', '--print', '%(id)s|%(title)s', f'https://www.youtube.com/watch?v={actual}&list=RD{actual}'],
+                                    capture_output=True, text=True, timeout=20).stdout
+            except subprocess.TimeoutExpired: return
+            id, dice = next(((i, 'Ahora: ' + t) for i, _, t in (l.partition('|') for l in r.splitlines()) if re.fullmatch(r'[\w-]{11}', i) and i not in h), (None, ''))
+            if not id: return
+            cola = []
+    e = navegador(); corre('playerctl', '-p', 'plasma-browser-integration', 'pause')
+    muestra(e, f'https://www.youtube.com/watch?v={id}&list=RD{id}', [*h, id] if q == 'siguiente' else h, cola); fin(dice)
+
+def ver(q):
+    """El primer resultado de YouTube, a la vista en el navegador."""
+    try:
+        resultados = subprocess.run(['yt-dlp', '--no-config', '--flat-playlist', '--print', '%(id)s|%(title)s', 'ytsearch8:' + q],
+                                    capture_output=True, text=True, timeout=20).stdout
+    except subprocess.TimeoutExpired:
+        fin('YouTube tardó demasiado en responder', True)
+    cola = {}
+    for linea in resultados.splitlines():
+        vid, sep, titulo = linea.partition('|')
+        if sep and re.fullmatch(r'[A-Za-z0-9_-]{11}', vid):
+            cola.setdefault(vid, titulo)
+    if not cola: fin(f'No encontré «{q}» o no hay internet', True)
+    e = navegador()
+    primero = next(iter(cola))
+    url = ('https://www.youtube.com/watch_videos?video_ids=' + ','.join(cola) if len(cola) > 1
+           else 'https://www.youtube.com/watch?v=' + primero + '&list=RD' + primero)
+    corre('systemctl', '--user', 'stop', 'rory-musica.service')
+    corre('playerctl', '-p', 'plasma-browser-integration', 'pause')
+    h = [v for v in vistos() if v != primero] + [primero]
+    fin(('Cambié el video, en la misma pestaña: ' if muestra(e, url, h, list(cola.items())) else 'Abrí en YouTube: ') + cola[primero])
+
+def musica(q):
+    if mpv('get_property', 'pid'):
+        if q == 'que': fin(('En pausa: ' if mpv('get_property', 'pause') else 'Suena: ') + str(mpv('get_property', 'media-title')))
+        if q == 'para': corre('systemctl', '--user', 'stop', 'rory-musica.service'); fin('Hecho')
+        o = dict(play=('set_property', 'pause', False), pausa=('set_property', 'pause', True), siguiente=('playlist-next',), anterior=('playlist-prev',))[q]
+        r = mpv(*o); fin('Hecho' if r is not False else 'No hay más canciones en la lista', r is False)
+    if q == 'que':
+        r = corre('playerctl', 'metadata', '--format', '{{status}}|{{artist}}|{{title}}').stdout.strip().split('|', 2)
+        if len(r) < 3 or r[0] == 'Stopped': fin('No hay nada reproduciéndose', True)
+        fin(('Suena: ' if r[0] == 'Playing' else 'En pausa: ') + ' - '.join(x for x in r[1:] if x))
+    r = corre('playerctl', MUSICA[q])
+    if r.returncode and q in ('siguiente', 'anterior'): salta(q)
+    if r.returncode and q in ('siguiente', 'anterior') and corre('playerctl', 'status').stdout.strip():
+        fin(f'El reproductor no permite pasar al {q}. Puede que no haya más elementos en la lista', True)
+    fin('Hecho' if not r.returncode else 'No hay nada reproduciéndose', bool(r.returncode))
+
+def ajusta(que, v):
+    """Volumen o brillo: N, +N o -N. El volumen no pasa de 100 ni el brillo baja de 5."""
+    if que == 'volumen':
+        S = '@DEFAULT_AUDIO_SINK@'; lee = lambda: round(float(corre('wpctl', 'get-volume', S).stdout.split()[1]) * 100)
+        if v in ('mudo', 'sonido'): r = corre('wpctl', 'set-mute', S, '1' if v == 'mudo' else '0'); fin('Sin sonido' if v == 'mudo' else f'Con sonido, al {lee()} %', bool(r.returncode))
+        pon = lambda n: corre('wpctl', 'set-volume', S, f'{n}%'); tope = 0
+    else:
+        lee = lambda: int(corre('brightnessctl', '-m').stdout.split(',')[3].rstrip('%')); pon = lambda n: corre('brightnessctl', 'set', f'{n}%'); tope = 5
+    n = max(tope, min(100, int(v) + (lee() if v[0] in '+-' else 0)))
+    r = pon(n); fin(f'{que.capitalize()} al {lee()} %', bool(r.returncode))
+
+def modo(q):
+    """Los modos del escritorio de Rory (los mismos de Super+M)."""
+    r = subprocess.run(['python3', str(Path.home()/'rory-hyprland/scripts/modo-escritorio.py'), q], capture_output=True, text=True, timeout=90)
+    fin(r.stdout.strip() if not r.returncode else 'No se pudo cambiar el modo: ' + r.stderr.strip()[:200], bool(r.returncode))
+
+SITIOS = dict(web='https://www.google.com/search?q=', youtube='https://www.youtube.com/results?search_query=', wikipedia='https://es.wikipedia.org/w/index.php?search=',
+              mapas='https://www.google.com/maps/search/?api=1&query=', imagenes='https://www.google.com/search?tbm=isch&q=')
+MUSICA = dict(play='play', pausa='pause', siguiente='next', anterior='previous', para='pause', que='')
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if a == ['ventanas']: fin('\n'.join(sorted({w['class'] for w in ventanas()})) or 'Ninguna')
+    if len(a) == 2 and a[0] == 'abrir': abrir(a[1])
+    if len(a) in (2, 3) and a[0] == 'cerrar': cerrar(*a[1:])
+    if len(a) == 2 and a[0] == 'musica' and a[1] in MUSICA: musica(a[1])
+    if a == ['musica', 'cerrar']: cierra_mia()
+    if len(a) == 3 and a[:2] == ['musica', 'poner'] and a[2].strip(): poner(a[2].strip())
+    if len(a) == 3 and a[:2] == ['musica', 'ver'] and a[2].strip(): ver(a[2].strip())
+    if len(a) == 2 and (a[0] in ('volumen', 'brillo') and re.fullmatch(r'[+-]?\d{1,3}', a[1]) or a[0] == 'volumen' and a[1] in ('mudo', 'sonido')): ajusta(*a)
+    if len(a) == 3 and a[:2] == ['buscar', 'youtube'] and a[2].strip():
+        fin('Buscado en YouTube, en la misma pestaña' if muestra(navegador(), SITIOS['youtube'] + urllib.parse.quote_plus(a[2].strip()), cola=[]) else 'Buscado en YouTube')
+    if len(a) == 3 and a[0] == 'buscar' and a[1] in SITIOS and a[2].strip(): abrir(SITIOS[a[1]] + urllib.parse.quote_plus(a[2].strip()))
+    if len(a) == 2 and a[0] == 'existe':
+        p = busca(a[1]); fin(p[1].get('Name[es]') or p[1]['Name'] if p else 'No', not p)
+    if len(a) == 2 and a[0] == 'ir': ir(a[1])
+    if len(a) == 2 and a[0] == 'modo' and a[1] in ('normal', 'juego', 'estudio', 'cine', 'noche', 'estado'): modo(a[1])
+    if a == ['activa']: fin(json.loads(corre('hyprctl', 'activewindow', '-j').stdout or '{}').get('class') or 'Ninguna')
+    if a[:1] == ['cerrar-activa'] and len(a) < 3: cierra_activa(*a[1:])
+    fin(__doc__, True)

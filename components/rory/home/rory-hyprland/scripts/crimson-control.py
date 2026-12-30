@@ -360,6 +360,15 @@ def main(args):
         action(fields[0])
     elif mode == "_record":
         record()
+    elif mode == "watch-record":
+        control = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr-screen-record/control.sock"
+        previous = None
+        while True:
+            state = recording_active() if control.is_socket() else "idle"
+            if state != previous:
+                print(state, flush=True)
+                previous = state
+            time.sleep(0.75)
     else:
         raise RuntimeError("Operación no reconocida")
 

@@ -9,14 +9,33 @@ function catalog(){return [
  {id:"pulse",type:"waves",label:"Pulsos"},
  {id:"peaks",type:"bars",label:"Espectro de picos"},
  {id:"spectrumLine",type:"waves",label:"Línea de espectro"},
- {id:"dots",type:"bars",label:"Puntos reactivos"}]}
+ {id:"dots",type:"bars",label:"Puntos reactivos"},
+ {id:"aurora",type:"waves",label:"Aurora"},
+ {id:"trails",type:"waves",label:"Estelas espectrales"},
+ {id:"shock",type:"waves",label:"Pulsos por graves"},
+ {id:"helix",type:"waves",label:"Hélice"}]}
+function particleCatalog(){return [
+ {id:"sparks",type:"particles",label:"Chispas"},
+ {id:"dust",type:"particles",label:"Polvo luminoso"},
+ {id:"orbit",type:"particles",label:"Órbita"},
+ {id:"comets",type:"particles",label:"Cometas"},
+ {id:"fireflies",type:"particles",label:"Luciérnagas"}]}
 function kind(style){const entry=catalog().find(entry=>entry.id===style);return entry ? entry.type : ""}
 function defaultStyle(type,params){return type==="bars" ? "rounded" : params.mode==="pulse" ? "pulse" : params.mode==="spectral" ? "spectral" : "continuous"}
+// Starting point of each composite wave effect. The remaining values come from the layer.
+const effectSeeds={
+ aurora:{mode:"spectral",amplitude:24,thickness:1.4,spread:70,echoes:3,spatial:4,temporal:80,speed:.8,mirror:true,accentEnabled:true,accent:"#8d6bff"},
+ trails:{mode:"spectral",amplitude:48,thickness:1.8,spread:60,echoes:6,spatial:2,temporal:45,speed:1,mirror:true},
+ shock:{mode:"pulse",amplitude:24,thickness:2.2,spread:90,echoes:5,spatial:2,temporal:55,speed:1,mirror:true},
+ helix:{mode:"continuous",amplitude:22,thickness:2,spread:24,echoes:2,cycles:8,spatial:3,temporal:70,speed:1.2,mirror:true,accentEnabled:true,accent:"#ffb37a"}
+}
 function seed(style,params){
  const result=JSON.parse(JSON.stringify(params))
  if(kind(style)==="waves"){
   result.mode=style==="pulse" ? "pulse" : style==="spectral" || style==="spectrumLine" ? "spectral" : "continuous"
   result.fluidness=style==="fluid" ? .7 : 0
+  // A style chosen for the first time does not inherit another effect's echoes, turns or mirror.
+  Object.assign(result,{echoes:5,spread:34,cycles:3,mirror:false},effectSeeds[style] || {})
   if(style==="spectrumLine"){result.spatial=0;result.temporal=0}
  }
  return result

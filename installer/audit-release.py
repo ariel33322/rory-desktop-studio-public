@@ -3,7 +3,7 @@
 import re
 import subprocess
 import sys
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 rules = {
     'Google key': rb'AIza[0-9A-Za-z_-]{35}',
@@ -15,7 +15,7 @@ rules = {
     'Generic assigned credential': rb'(?i)(?:api[_-]?key|client[_-]?secret|access[_-]?token)\s*["\']?\s*[:=]\s*["\'][a-z0-9_./+-]{32,}["\']',
     'Assigned ElevenLabs voice ID': rb'(?i)(?:el_)?voice[_-]?id\s*["\']?\s*[:=]\s*["\'][a-z0-9]{20}["\']',
     'Private key': rb'-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----',
-    'Machine path': rb'(?:/home/ariel(?:/|\b)|/run/user/1000(?:/|\b))',
+    'Machine path': rb'(?:' + re.escape(bytes(Path.home())) + rb'(?:/|\b)|/run/user/1000(?:/|\b))',
 }
 binary = {b'.ttf'}
 forbidden = {'.env', 'secrets.json', 'rory.db', 'elevenlabs-catalog.json', 'elevenlabs-usage.json'}

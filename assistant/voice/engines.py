@@ -8,25 +8,38 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from core.paths import RUNTIME_BIN
+from . import phonon
 from .audio import RATE, VOICES, read_wav, wav_bytes
 
 ROOT = RUNTIME_BIN / 'voice'
+KOKORO = ROOT / 'kokoro'
+DORA_PYTHON = KOKORO / 'venv/bin/python'
 PIPER = ROOT / 'venv/bin/python'
 WHISPER = ROOT / 'whisper/build/bin/whisper-cli'
 WAKE_MODEL = ROOT / 'wake'
 SUPERTONIC = ROOT / 'supertonic'
 ASR_DIRS = {'kroko-es': ('kroko', ROOT / 'asr-kroko', 'encoder.onnx'),
             'nemo-es': ('nemo', ROOT / 'asr-nemo', 'model.int8.onnx')}
-WORKERS = {'piper': Path(__file__).with_name('piper_worker.py'),
+WORKERS = {'kokoro': Path(__file__).with_name('dora_worker.py'),
+           'piper': Path(__file__).with_name('piper_worker.py'),
            'supertonic': Path(__file__).with_name('supertonic_worker.py')}
 
 
 def voice_model(name):
     engine, _, _ = VOICES[name]
+    if engine == 'phonon':
+        return phonon.MODEL / 'model.q8.gguf'
+    if engine == 'kokoro':
+        return KOKORO / 'models/kokoro-v1.0.cpu-u8.onnx'
     return ROOT / 'voices' / (name + '.onnx') if engine == 'piper' else SUPERTONIC / 'tts.json'
 
 
 def voice_installed(name):
+    if VOICES[name][0] == 'phonon':
+        return phonon.installed()
+    if VOICES[name][0] == 'kokoro':
+        return all(p.is_file() for p in (DORA_PYTHON, WORKERS['kokoro'], voice_model(name),
+                                         KOKORO / 'voices/voices-v1.0.bin'))
     return PIPER.is_file() and voice_model(name).is_file()
 ISOLATE = ('unshare', '-rn', '--', 'nice', '-n', '10')
 
@@ -181,6 +194,34 @@ async def transcribe(pcm, settings):
     return dedupe(output.decode(errors='replace'))
 
 
+STUDIO_DIR = Path.home() / '.local/share/rory-voice-studio'
+STUDIO_WORKER = Path.home() / '.local/share/rory-voice-studio-app/worker.py'
+
+
+def _studio_json(path):
+    with path.open('rb') as f:
+        value = json.loads(f.read(16385))
+    if not isinstance(value, dict):
+        raise ValueError('Perfil de voz no válido')
+    return value
+
+
+def _previous_voice():
+    # Studio snapshots only synthesis fields. Never restore a provider or credentials.
+    backups = STUDIO_DIR / 'backups'
+    for path in sorted(backups.glob('*.json'), reverse=True)[:5]:
+        try:
+            record = _studio_json(path)
+            v = record['voice']
+            profile = record.get('studio')
+            if (v['voice'] in VOICES and v['engine'] == 'piper'
+                    and 0.65 <= v['speed'] <= 1.6 and 0 <= v['volume'] <= 1
+                    and (profile is None or isinstance(profile, dict))):
+                return v['voice'], v['speed'], v['volume'], profile
+        except (ValueError, TypeError, KeyError, OSError):
+            continue
+
+
 class Piper:
     """A single warm model. The controller owns its idle timer and cancellation.
 
@@ -189,6 +230,7 @@ class Piper:
     def __init__(self):
         self.proc = None
         self.key = None
+        self.last_voice = None
         self.lock = asyncio.Lock()
 
     async def close(self):
@@ -198,29 +240,73 @@ class Piper:
 
     async def synthesize(self, text, settings):
         async with self.lock:
+            if settings['voice'] == 'phonon-ximena':
+                return await phonon.render(text, settings.get('threads', 1),
+                                           settings.get('phonon_gain_db', 0.0))
+            if settings['voice'] != 'ef_dora':
+                return await self._synthesize(text, settings)
+            try:
+                profile = await asyncio.to_thread(_studio_json, STUDIO_DIR / 'active.json')
+            except FileNotFoundError:
+                self.last_voice = None
+                return await self._synthesize(text, settings)
+            except (ValueError, OSError):
+                profile = None
+
+            # Validate and render in Studio's isolated worker, outside the event loop.
+            # The controller applies volume at playback, including mouth animation.
+            speed, volume = settings['speed'], settings['volume']
+            if profile is not None:
+                try:
+                    result = await self._synthesize(text, settings, profile)
+                    self.last_voice = ('ef_dora', speed, volume, profile)
+                    return result
+                except (OSError, ValueError):
+                    await self.close()
+
+            previous = self.last_voice or await asyncio.to_thread(_previous_voice)
+            if previous:
+                voice, old_speed, old_volume, old_profile = previous
+                if old_profile != profile or profile is None:
+                    try:
+                        fallback = dict(settings, voice=voice, speed=old_speed)
+                        result = await self._synthesize(text, fallback, old_profile)
+                        settings['volume'] = old_volume  # per-turn copy, never saved
+                        return result
+                    except (OSError, ValueError):
+                        await self.close()
             return await self._synthesize(text, settings)
 
-    async def _synthesize(self, text, settings):
+    async def _synthesize(self, text, settings, profile=None):
         engine, sid, _ = VOICES[settings['voice']]
         model = voice_model(settings['voice'])
         if not voice_installed(settings['voice']):
             raise ValueError('Instala la voz indicada en la guía de voz')
         target = model if engine == 'piper' else model.parent
-        key = (engine, target, settings['threads'])
+        interpreter = (str(PIPER),)
+        if engine == 'kokoro':
+            target = KOKORO
+            interpreter = (str(DORA_PYTHON), '-IB')
+        worker = STUDIO_WORKER if profile is not None else WORKERS[engine]
+        key = (engine, target, settings['threads'], worker)
         if not self.proc or self.proc.returncode is not None or self.key != key:
             await self.close()
-            self.proc = await spawn(*ISOLATE, str(PIPER), str(WORKERS[engine]), str(target),
+            self.proc = await spawn(*ISOLATE, *interpreter, str(worker), str(target),
                                     str(settings['threads']), stdin=asyncio.subprocess.PIPE)
             self.key = key
         request = {'text': text, 'speed': settings['speed']}
+        if profile is not None:
+            request['profile'] = dict(profile, speed=settings['speed'])
         if engine == 'supertonic':
             request.update(sid=sid, steps=settings.get('steps', 5))
         proc = self.proc
         try:
-            async with asyncio.timeout(25):
+            async with asyncio.timeout(90 if profile is not None else 25):
                 proc.stdin.write((json.dumps(request) + '\n').encode())
                 await proc.stdin.drain()
                 header = json.loads(await proc.stdout.readline())
+                if header.get('error'):
+                    raise ValueError('El perfil de Studio no produjo audio')
                 size, rate = header['bytes'], header['rate']
                 if not 0 <= size <= 4_000_000 or size % 2 or not 8000 <= rate <= 48000:
                     raise ValueError('Formato de audio inesperado')

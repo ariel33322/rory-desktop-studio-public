@@ -42,6 +42,21 @@ ColumnLayout {
     }
 
     StudioSection {
+        title: "Rory System Monitor Studio"; symbol: "sliders"; objectName: "monitorStudio"
+        summary: page.service.designer && page.service.designer.active ? "Diseño propio en el escritorio" : "Monitor original"
+        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: page.ui.muted; font.pixelSize: 12
+            text: "Distribuye los indicadores libremente sobre el escritorio, con representaciones, colores, animaciones y perfiles propios. Hasta el primer cambio, el monitor se ve exactamente como ahora." }
+        RowLayout {
+            StudioButton {
+                objectName: "monitorStudioOpen"
+                text: "Abrir el editor en el escritorio"; symbol: "sliders"; kind: "primary"
+                enabled: !!page.service.designer
+                onClicked: { page.service.designer.openEditor(page.studio.targetScreen, ""); page.studio.closeMonitor() }
+            }
+        }
+    }
+
+    StudioSection {
         title: "Superposición sobre el escritorio"; symbol: "overlay"; objectName: "monitorOverlay"
         summary: page.cfg.overlayEnabled ? "Activa · " + page.cfg.overlayCorner : "Desactivada"
         Toggle { key: "overlayEnabled"; text: "Mostrar la superposición" }

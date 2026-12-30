@@ -50,6 +50,14 @@ CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
 CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE OF content ON messages BEGIN
   INSERT INTO messages_fts(messages_fts, rowid, content) VALUES ('delete', old.id, old.content);
   INSERT INTO messages_fts(rowid, content) VALUES (new.id, new.content); END;
+CREATE TABLE IF NOT EXISTS msg_attachments(
+  msg_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE, pos INTEGER NOT NULL, sha TEXT NOT NULL,
+  PRIMARY KEY(msg_id, pos));
+CREATE INDEX IF NOT EXISTS msg_attachments_sha ON msg_attachments(sha);
+CREATE TABLE IF NOT EXISTS msg_documents(
+  msg_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE, pos INTEGER NOT NULL, sha TEXT NOT NULL,
+  PRIMARY KEY(msg_id, pos));
+CREATE INDEX IF NOT EXISTS msg_documents_sha ON msg_documents(sha);
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -88,6 +96,18 @@ class Store:
         self.db.execute('PRAGMA synchronous=NORMAL')
         self.db.execute('PRAGMA foreign_keys=ON')
         self.db.executescript(SCHEMA)
+        # Recupera referencias ausentes de mensajes confirmados por versiones anteriores.
+        if not self.db.execute("SELECT 1 FROM kv WHERE key='attachment_ref_repair_v1'").fetchone():
+            self.db.execute("""
+                INSERT OR IGNORE INTO msg_attachments(msg_id, pos, sha)
+                SELECT m.id, a.key,
+                       json_extract(CASE a.type WHEN 'object' THEN a.value ELSE '{}' END, '$.sha')
+                FROM messages m,
+                     json_each(CASE WHEN json_valid(m.meta) THEN m.meta ELSE '{}' END, '$.attachments') a
+                WHERE typeof(a.key) = 'integer' AND a.type = 'object'
+                  AND length(json_extract(CASE a.type WHEN 'object' THEN a.value ELSE '{}' END, '$.sha')) = 64
+            """)
+            self.db.execute("INSERT OR IGNORE INTO kv VALUES ('attachment_ref_repair_v1', 'true')")
         if new:
             os.chmod(path, 0o600)
         cols = {r['name'] for r in self.db.execute('PRAGMA table_info(conversations)')}
@@ -147,12 +167,41 @@ class Store:
                       'FROM messages_fts JOIN messages m ON m.id=messages_fts.rowid JOIN conversations c ON c.id=m.conv_id '
                       'WHERE messages_fts MATCH ? AND m.active ORDER BY rank LIMIT ?', q, limit)
 
+    def elsewhere(self, cid, since, limit=40):
+        """Lo último hablado en las otras conversaciones que comparten memoria."""
+        return self.q('SELECT m.*, c.title FROM messages m JOIN conversations c ON c.id=m.conv_id WHERE m.conv_id!=? AND c.use_memory '
+                      "AND m.active AND m.status='ok' AND m.created>? ORDER BY m.id DESC LIMIT ?", cid, since, limit)
+
+    def elsewhere_about(self, cid, text, limit=12):
+        """Lo hablado en esas conversaciones sobre lo que dice `text`, de cualquier fecha."""
+        q = fts_query(text)
+        return self.q('SELECT m.*, c.title FROM messages_fts JOIN messages m ON m.id=messages_fts.rowid JOIN conversations c ON c.id=m.conv_id '
+                      "WHERE messages_fts MATCH ? AND m.conv_id!=? AND c.use_memory AND m.active AND m.status='ok' ORDER BY rank LIMIT ?",
+                      q, cid, limit) if q else []
+
     # ── mensajes ────────────────────────────────────────────────────────
     def msg_add(self, cid, role, content, status='ok', meta=None, reply_to=None):
-        mid = self.db.execute('INSERT INTO messages(conv_id, role, content, created, status, meta, reply_to) VALUES (?,?,?,?,?,?,?)',
-                              (cid, role, content, time.time(), status, json.dumps(meta or {}, ensure_ascii=False), reply_to)).lastrowid
-        self.conv_touch(cid)
+        self.db.execute('SAVEPOINT message_and_attachments')
+        try:
+            mid = self.db.execute('INSERT INTO messages(conv_id, role, content, created, status, meta, reply_to) VALUES (?,?,?,?,?,?,?)',
+                                  (cid, role, content, time.time(), status, json.dumps(meta or {}, ensure_ascii=False), reply_to)).lastrowid
+            for i, a in enumerate((meta or {}).get('attachments') or []):     # referencias: borrado en cascada y limpieza
+                self.db.execute('INSERT INTO msg_attachments(msg_id, pos, sha) VALUES (?,?,?)', (mid, i, a['sha']))
+            for i, doc in enumerate((meta or {}).get('documents') or []):
+                self.db.execute('INSERT INTO msg_documents(msg_id, pos, sha) VALUES (?,?,?)', (mid, i, doc['sha']))
+            self.conv_touch(cid)
+        except BaseException:
+            self.db.execute('ROLLBACK TO message_and_attachments')
+            raise
+        finally:
+            self.db.execute('RELEASE message_and_attachments')
         return self.msg_get(mid)
+
+    def refer(self, mid, items):
+        """Imágenes que un mensaje usa además de sus adjuntos (las que comparte Rory): la limpieza las conserva."""
+        self.db.execute('DELETE FROM msg_attachments WHERE msg_id=? AND pos>=100', (mid,))
+        for i, a in enumerate(items):
+            self.db.execute('INSERT OR REPLACE INTO msg_attachments(msg_id, pos, sha) VALUES (?,?,?)', (mid, 100 + i, a['sha']))
 
     def msg_get(self, mid):
         return self.one('SELECT * FROM messages WHERE id=?', mid)
@@ -174,6 +223,27 @@ class Store:
 
     def variants(self, user_mid):
         return self.q("SELECT id, active, status, created FROM messages WHERE reply_to=? AND role='assistant' ORDER BY id", user_mid)
+
+    def attachment_refs(self):
+        return {r['sha'] for r in self.q('SELECT DISTINCT sha FROM msg_attachments')}
+
+    def detach_document(self, message, sha):
+        mid = message['id']
+        meta = dict(message['meta'])
+        meta['documents'] = [a for a in meta['documents'] if a['sha'] != sha]
+        self.db.execute('SAVEPOINT detach_document')
+        try:
+            self.db.execute('DELETE FROM msg_documents WHERE msg_id=? AND sha=?', (mid, sha))
+            result = self.msg_update(mid, meta=meta)
+        except BaseException:
+            self.db.execute('ROLLBACK TO detach_document')
+            raise
+        finally:
+            self.db.execute('RELEASE detach_document')
+        return result
+
+    def document_refs(self):
+        return {r['sha']: r['n'] for r in self.q('SELECT sha, count(*) AS n FROM msg_documents GROUP BY sha')}
 
     # ── memoria ─────────────────────────────────────────────────────────
     def mem_add(self, kind, content, source='usuario', conv_id=None, pinned=False, enabled=True):

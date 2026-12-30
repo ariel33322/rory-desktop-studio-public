@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "edit"
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -16,13 +17,20 @@ PanelWindow {
     property int category: 0
     property real panelWidth: 520
     property real panelHeight: 850
+    // Rory Clock Studio sections.
     readonly property var categories: [
-        {title:"Geometría", symbol:"pointer"},
-        {title:"Tipografía y color", symbol:"palette"},
-        {title:"Contenido", symbol:"clock"},
-        {title:"Fondo", symbol:"image"},
-        {title:"Elementos", symbol:"layers"}
+        {title:"Elementos", symbol:"list", group:"content"},
+        {title:"Transformación", symbol:"pointer", group:"transform"},
+        {title:"Apariencia", symbol:"fill", group:"appearance"},
+        {title:"Colores", symbol:"palette", group:"appearance"},
+        {title:"Animaciones", symbol:"motion", group:"animations"},
+        {title:"Capas", symbol:"layers", group:"layers"},
+        {title:"Perfiles", symbol:"save", group:"profiles"}
     ]
+    // Categorías compartidas: al llegar desde otro editor se abre la del mismo grupo.
+    function showCategory(title) { const i = categories.findIndex(c => c.title === title); if (i >= 0) category = i }
+    onShownChanged: if (shown) EditBus.registerCategories("clock", categories.map(c => ({id: c.title, group: c.group})), showCategory)
+        else EditBus.unregisterCategories("clock", showCategory)
     // Requested state. The window stays mapped during the close transition,
     // but the input mask and keyboard focus are released immediately.
     readonly property bool shown: settings.editorOpen && settings.editorScreen === modelData
@@ -34,11 +42,13 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region {
-        item: editor.shown ? card : null
+        // Geometría explícita: la región sigue a la ventana al moverla o redimensionarla.
+        x: editor.shown ? card.x : 0; y: editor.shown ? card.y : 0
+        width: editor.shown ? card.width : 0; height: editor.shown ? card.height : 0
         Region { item: editor.shown && card.Overlay.overlay && card.Overlay.overlay.visible ? card.Overlay.overlay : null }
     }
     function finish() { card.forceActiveFocus(); profileManager.controller.finishPendingInputs() }
-    function closeEditor() { finish(); settings.editorOpen=false }
+    function closeEditor() { finish(); settings.studioPreview=null; settings.editorOpen=false }
     function adjustWithPointer() { editor.settings.pointerEditMode=true; editor.closeEditor() }
     StudioSurface {
         id: card
@@ -46,23 +56,12 @@ PanelWindow {
         probeName: "studio-clock"
         shown: editor.shown
         peeking: header.peeking
-        x: Math.max(12, editor.width-width-24); y: 24
-        width: Math.max(1, Math.min(editor.panelWidth, editor.width-24))
-        height: Math.max(1, Math.min(editor.panelHeight, editor.height-48))
-        MouseArea {
-            anchors.right:parent.right; anchors.bottom:parent.bottom
-            width:20; height:20; z:3; cursorShape:Qt.SizeFDiagCursor
-            property point start
-            property real startWidth:0
-            property real startHeight:0
-            onPressed:event=>{start=mapToItem(null,event.x,event.y);startWidth=card.width;startHeight=card.height}
-            onPositionChanged:event=>{
-                if(!pressed)return
-                const point=mapToItem(null,event.x,event.y)
-                editor.panelWidth=Math.max(340,Math.min(editor.width-card.x,startWidth+point.x-start.x))
-                editor.panelHeight=Math.max(300,Math.min(editor.height-card.y,startHeight+point.y-start.y))
-            }
-            StudioIcon {anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:2;name:"resize";size:16;color:card.ui.faint}
+        // Posición y tamaño comunes a todos los editores de Studio (StudioFrameControl).
+        x: frame.rect.x; y: frame.rect.y
+        width: frame.rect.w; height: frame.rect.h
+        StudioFrameControl {
+            id: frame
+            card: card; area: editor.contentItem
         }
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 12; spacing: 10
@@ -78,16 +77,29 @@ PanelWindow {
                 dragMinimumY: 0; dragMaximumY: Math.max(0, editor.height-card.height)
                 onHomeRequested: { editor.finish(); editor.studio.home(editor.modelData) }
                 onCloseRequested: editor.closeEditor()
+                onDragFinished: frame.commit()
             }
             StudioNavigation {Layout.fillWidth:true;studio:editor.studio;targetScreen:editor.modelData;destination:"clock"}
             StudioProfileBar {Layout.fillWidth:true;manager:editor.profileManager}
+            // Barra de herramientas común (deshacer/rehacer, seleccionar, mover, guías,
+            // cuadrícula, ajuste, alinear, edición sobre el escritorio) e información de la selección.
+            StudioEditToolbar {
+                Layout.fillWidth:true
+                component:"clock"
+                undoEnabled:editor.settings.undoStack.length>0
+                redoEnabled:editor.settings.redoStack.length>0
+                selectionText:"Selección: "+(editor.settings.primaryElement ? editor.settings.primaryElement.name+(editor.settings.selection.length>1 ? " +"+(editor.settings.selection.length-1) : "") : "reloj completo")
+                onFinishRequested: editor.finish()
+                onUndoRequested: editor.settings.undoStudio()
+                onRedoRequested: editor.settings.redoStudio()
+            }
             StudioTabs {
                 objectName: "clockCategories"
                 Layout.fillWidth: true
                 model: editor.categories
                 currentIndex: editor.category
                 compactName: "clockCategorySelector"
-                compactWidth: 380
+                compactWidth: 600
                 onActivated: index => { editor.finish(); editor.category=index }
             }
             ScrollView {
@@ -125,235 +137,54 @@ PanelWindow {
                         StudioButton {text:"Cancelar";kind:"ghost";onClicked:editor.profileManager.confirmSave(false)}
                     }
 
-                    // Geometría
-                    ColumnLayout {
-                        Layout.fillWidth:true;spacing:10
-                        visible:editor.category===0
-                        StudioCaption {text:"Esencial"}
-                        StudioToggle {
-                            objectName:"clockVisibility"
-                            visible:editor.associations!==null
-                            text:"Reloj visible en este fondo"
-                            checked:editor.associations?.clockVisible ?? false
-                            onToggled:editor.associations.setClockVisibility(checked)
-                        }
-                        StudioButton {
-                            Layout.fillWidth:true;text:"Ajustar con puntero";symbol:"pointer";kind:"primary"
-                            onClicked:editor.adjustWithPointer()
-                        }
-                        Label {Layout.fillWidth:true;text:"Arrastra un elemento para moverlo en modo libre. Arrastra el espacio vacío para mover el conjunto. Usa la esquina para redimensionar, Mayús para escalar y clic derecho para volver.";color:card.ui.muted;font.pixelSize:12;wrapMode:Text.WordWrap}
-                        VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Opacidad";from:0;to:1;explanation:"";step:0.01;decimals:2;value:editor.settings.widgetOpacity;onValueEdited:v=>{editor.settings.widgetOpacity=v}}
-                        StudioCaption {text:"Opciones avanzadas"}
-                        StudioSection {
-                            objectName:"clockExactGeometry"
-                            title:"Posición y tamaño exactos"
-                            summary:"Posición en %, anchura, altura y rotación"
-                            symbol:"sliders"
-                            advanced:true
-                            expanded:false
-                            VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Posición horizontal (%)";from:0;to:100;explanation:"";step:0.1;decimals:1;value:editor.settings.leftPercent*100;onValueEdited:v=>{editor.settings.leftPercent=v/100}}
-                            VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Posición vertical (%)";from:0;to:100;explanation:"";step:0.1;decimals:1;value:editor.settings.topPercent*100;onValueEdited:v=>{editor.settings.topPercent=v/100}}
-                            VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Anchura (px)";from:40;to:4096;explanation:"";step:1;decimals:0;value:editor.settings.widgetWidth;onValueEdited:v=>{editor.settings.customWidth=v}}
-                            VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Altura (px)";from:40;to:4096;explanation:"";step:1;decimals:0;value:editor.settings.widgetHeight;onValueEdited:v=>{editor.settings.customHeight=v}}
-                            VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Rotación (°)";from:-180;to:180;explanation:"";step:1;decimals:0;value:editor.settings.clockRotation;onValueEdited:v=>{editor.settings.clockRotation=v}}
-                        }
-                        StudioSection {
-                            objectName:"clockAlignment"
-                            title:"Alineación del texto"
-                            summary:"Horizontal y vertical dentro del marco del reloj"
-                            symbol:"sliders"
-                            advanced:true
-                            expanded:false
-                            Label {text:"Alineación horizontal";color:card.ui.label}
-                            StudioCombo {Layout.fillWidth:true;model:["Izquierda","Centro","Derecha"];currentIndex:editor.settings.horizontalAlignment;onActivated:index=>editor.settings.horizontalAlignment=index}
-                            Label {text:"Alineación vertical";color:card.ui.label}
-                            StudioCombo {Layout.fillWidth:true;model:["Arriba","Centro","Abajo"];currentIndex:editor.settings.verticalAlignment;onActivated:index=>editor.settings.verticalAlignment=index}
-                        }
-                    }
-
-                    // Tipografía y color
-                    ColumnLayout {
-                        Layout.fillWidth:true;spacing:10
-                        visible:editor.category===1
-                        StudioCaption {text:"Esencial"}
-                        VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Tamaño de la hora (px)";from:8;to:300;explanation:"";step:1;decimals:0;value:editor.settings.timeSize;onValueEdited:v=>{editor.settings.timeSize=v}}
-                        Label {text:"Color del texto · HEX / RGB";color:card.ui.label}
-                        StudioColorEditor {Layout.fillWidth:true;controller:editor.profileManager.controller;value:editor.settings.textColor;contextKey:editor.profileManager.activeId+"/textColor";onColorEdited:c=>editor.settings.textColor=c}
-                        Label {text:"Familia de fuente";color:card.ui.label}
-                        StudioField {Layout.fillWidth:true;text:editor.settings.fontFamily;onTextEdited:editor.settings.fontFamily=text}
-                        Label {text:"Grosor de la letra";color:card.ui.label}
-                        StudioCombo {Layout.fillWidth:true;model:["Fina","Ligera","Normal","Media","Seminegrita","Negrita","Negra"];property var weights:[100,300,400,500,600,700,900];currentIndex:weights.indexOf(editor.settings.fontWeight);onActivated:index=>editor.settings.fontWeight=weights[index]}
-                        StudioCaption {text:"Opciones avanzadas"}
-                        StudioSection {
-                            objectName:"clockOutline"
-                            title:"Contorno del texto"
-                            summary:editor.settings.outlineEnabled ? "Activado · color, grosor y opacidad" : "Desactivado"
-                            symbol:"shape"
-                            advanced:true
-                            expanded:false
-                            StudioToggle {text:"Contorno del texto";checked:editor.settings.outlineEnabled;onToggled:editor.settings.outlineEnabled=checked}
-                            ColumnLayout {
-                                Layout.fillWidth:true
-                                visible:editor.settings.outlineEnabled
-                                Label {text:"Color del contorno · HEX / RGB";color:card.ui.label}
-                                StudioColorEditor {
-                                    Layout.fillWidth:true
-                                    controller:editor.profileManager.controller
-                                    value:editor.settings.outlineColor || "#ffffff"
-                                    contextKey:editor.profileManager.activeId+"/outlineColor"
-                                    onColorEdited:c=>editor.settings.outlineColor=c
-                                }
-                                StudioButton {
-                                    text:"Usar colores originales del contorno"
-                                    visible:editor.settings.outlineColor!==""
-                                    onClicked:editor.settings.outlineColor=""
-                                }
-                                Label {visible:editor.settings.outlineColor==="";text:"Colores originales por elemento";color:card.ui.muted}
-                                VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Grosor del contorno";explanation:"";from:0.5;to:8;step:0.1;decimals:1;suffix:" px";value:editor.settings.outlineWidth;onValueEdited:v=>editor.settings.outlineWidth=v}
-                                VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Opacidad del contorno";explanation:"";from:0;to:100;step:1;suffix:" %";value:editor.settings.outlineOpacity*100;onValueEdited:v=>editor.settings.outlineOpacity=v/100}
-                            }
-                        }
-                        StudioSection {
-                            objectName:"clockAccent"
-                            title:"Color de acento"
-                            summary:"Color secundario de los detalles del reloj"
-                            symbol:"palette"
-                            advanced:true
-                            expanded:false
-                            Label {text:"Acento · HEX / RGB";color:card.ui.label}
-                            StudioColorEditor {Layout.fillWidth:true;controller:editor.profileManager.controller;value:editor.settings.accent;contextKey:editor.profileManager.activeId+"/accent";onColorEdited:c=>editor.settings.accent=c}
-                        }
-                    }
-
-                    // Contenido
-                    ColumnLayout {
-                        Layout.fillWidth:true;spacing:10
-                        visible:editor.category===2
-                        StudioCaption {text:"Esencial"}
-                        StudioToggle {text:"Formato de 24 horas";checked:editor.settings.use24Hour;onToggled:editor.settings.use24Hour=checked}
-                        StudioToggle {text:"Mostrar segundos";checked:editor.settings.showSeconds;onToggled:editor.settings.showSeconds=checked}
-                        StudioToggle {text:"Mostrar fecha";checked:editor.settings.showDate;onToggled:editor.settings.showDate=checked}
-                        Label {text:"Textos opcionales";color:card.ui.label}
-                        StudioField {Layout.fillWidth:true;placeholderText:"Título";text:editor.settings.title;onTextEdited:editor.settings.title=text}
-                        StudioField {Layout.fillWidth:true;placeholderText:"Firma";text:editor.settings.signature;onTextEdited:editor.settings.signature=text}
-                        StudioCaption {text:"Opciones avanzadas"}
-                        StudioSection {
-                            objectName:"clockSpacing"
-                            title:"Separación"
-                            summary:"Espacio entre la hora, la fecha y los textos"
-                            symbol:"sliders"
-                            advanced:true
-                            expanded:false
-                            VisualizerSlider {Layout.fillWidth:true;controller:editor.profileManager.controller;label:"Separación entre elementos (px)";from:0;to:100;explanation:"";step:1;decimals:0;value:editor.settings.elementSpacing;onValueEdited:v=>{editor.settings.elementSpacing=v}}
-                        }
-                    }
-
-                    // Fondo
-                    ColumnLayout {
-                        Layout.fillWidth:true;spacing:10
-                        visible:editor.category===3
-                        Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:card.ui.muted;font.pixelSize:12;text:"Un fondo propio detrás del reloj: un color sólido o una imagen. No cambia la hora ni la fecha."}
-                        ClockBackgroundPanel {Layout.fillWidth:true;settings:editor.settings;manager:editor.profileManager}
-                    }
-
-                    // Elementos
-                    ColumnLayout {
+                    ClockStudioElementsPanel {
                         id: elementsPanel
-                        Layout.fillWidth:true;spacing:10
-                        visible: editor.category === 4
-                        readonly property int selected: editor.settings.selectedElement
-                        readonly property var element: editor.settings.elementsLayout?.[selected]
-                        StudioCaption {text:"Esencial"}
-                        Label {
-                            Layout.fillWidth:true;wrapMode:Text.WordWrap;color:card.ui.muted;font.pixelSize:12
-                            text:elementsPanel.element ? "Cada parte del reloj (hora, fecha, textos) se mueve y se colorea por separado." : "La distribución libre separa la hora, la fecha y los textos para moverlos y colorearlos uno a uno."
-                        }
-                        StudioButton {
-                            Layout.fillWidth: true
-                            visible: !elementsPanel.element
-                            text: "Activar distribución libre"
-                            symbol: "layers"
-                            kind: "primary"
-                            onClicked: editor.settings.enableFreeLayout()
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            visible: !!elementsPanel.element
-                            spacing: 10
-                            Label {text:"Elemento";color:card.ui.label}
-                            StudioCombo {
-                                Layout.fillWidth: true
-                                model: editor.settings.elementNames
-                                currentIndex: elementsPanel.selected
-                                onActivated: index => { editor.finish(); editor.settings.selectedElement = index }
-                            }
-                            StudioButton {
-                                Layout.fillWidth: true
-                                text: "Ajustar con puntero"
-                                symbol: "pointer"
-                                kind: "primary"
-                                onClicked: editor.adjustWithPointer()
-                            }
-                            StudioCaption {text:"Opciones avanzadas"}
-                            StudioSection {
-                                objectName:"clockElementText"
-                                title:"Letra y posición del elemento"
-                                summary:"Fuente, X, Y, tamaño y grosor del contorno"
-                                symbol:"sliders"
-                                advanced:true
-                                expanded:false
-                                StudioCombo {
-                                    Layout.fillWidth: true
-                                    model: Qt.fontFamilies()
-                                    currentIndex: model.indexOf(elementsPanel.element?.family ?? "")
-                                    onActivated: index => editor.settings.editElement(elementsPanel.selected, {family:model[index]})
-                                }
-                                Repeater {
-                                    model: [{key:"x",label:"X",min:-4096,max:4096},
-                                        {key:"y",label:"Y",min:-4096,max:4096},
-                                        {key:"size",label:"Tamaño de fuente",min:8,max:300},
-                                        {key:"stroke",label:"Grosor del contorno",min:0,max:8}]
-                                    delegate: VisualizerSlider {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        controller: editor.profileManager.controller
-                                        label: modelData.label
-                                        explanation: ""
-                                        from: modelData.min
-                                        to: modelData.max
-                                        decimals: modelData.key === "stroke" ? 1 : 0
-                                        step: modelData.key === "stroke" ? 0.1 : 1
-                                        suffix: " px"
-                                        value: elementsPanel.element?.[modelData.key] ?? from
-                                        onValueEdited: v => editor.settings.editElement(elementsPanel.selected, {[modelData.key]:v})
-                                    }
-                                }
-                            }
-                            StudioSection {
-                                objectName:"clockElementColors"
-                                title:"Colores del elemento"
-                                summary:"Relleno y contorno de este elemento"
-                                symbol:"palette"
-                                advanced:true
-                                expanded:false
-                                Label { text: "Relleno"; color: card.ui.label }
-                                StudioColorEditor {
-                                    Layout.fillWidth: true
-                                    controller: editor.profileManager.controller
-                                    value: elementsPanel.element?.fill ?? "#ffffff"
-                                    contextKey: editor.profileManager.activeId + "/fill/" + elementsPanel.selected
-                                    onColorEdited: v => editor.settings.editElement(elementsPanel.selected, {fill:v})
-                                }
-                                Label { text: "Contorno"; color: card.ui.label }
-                                StudioColorEditor {
-                                    Layout.fillWidth: true
-                                    controller: editor.profileManager.controller
-                                    value: elementsPanel.element?.outline ?? "#ffffff"
-                                    contextKey: editor.profileManager.activeId + "/outline/" + elementsPanel.selected
-                                    onColorEdited: v => editor.settings.editElement(elementsPanel.selected, {outline:v})
-                                }
-                            }
-                        }
+                        Layout.fillWidth:true;visible:editor.category===0
+                        settings:editor.settings;manager:editor.profileManager
+                        onPointerRequested:editor.adjustWithPointer()
+                    }
+                    ClockStudioTransformPanel {
+                        Layout.fillWidth:true;visible:editor.category===1
+                        settings:editor.settings;manager:editor.profileManager;associations:editor.associations
+                    }
+                    ClockStudioAppearancePanel {Layout.fillWidth:true;visible:editor.category===2;settings:editor.settings;manager:editor.profileManager}
+                    ClockStudioColorsPanel {Layout.fillWidth:true;visible:editor.category===3;settings:editor.settings;manager:editor.profileManager}
+                    Loader {
+                        // The animation tools (and their preview) exist only while this section is open.
+                        Layout.fillWidth:true;active:editor.category===4 && editor.shown;visible:active
+                        sourceComponent:ClockStudioAnimationsPanel {settings:editor.settings;manager:editor.profileManager}
+                    }
+                    ClockStudioLayersPanel {Layout.fillWidth:true;visible:editor.category===5;settings:editor.settings;manager:editor.profileManager}
+                    ClockStudioProfilesPanel {
+                        Layout.fillWidth:true;visible:editor.category===6
+                        settings:editor.settings;manager:editor.profileManager;associations:editor.associations;studio:editor.studio
+                    }
+                }
+            }
+            Rectangle {
+                objectName: "studioElementRemoved"
+                Layout.fillWidth: true
+                visible: editor.category === 0 && elementsPanel.showRemovedNotice
+                implicitHeight: removedRow.implicitHeight + 12
+                radius: card.ui.radius
+                color: card.ui.raised
+                border.width: 1
+                border.color: card.ui.border
+                RowLayout {
+                    id: removedRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 10; anchors.rightMargin: 6; anchors.topMargin: 6; anchors.bottomMargin: 6
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                        elide: Text.ElideRight
+                        color: card.ui.label
+                        text: "Se eliminó «" + elementsPanel.removedName + "»."
+                    }
+                    StudioButton {
+                        objectName: "studioElementRestore"
+                        text: "Deshacer"; symbol: "undo"
+                        onClicked: editor.settings.undoStudio()
                     }
                 }
             }
@@ -369,6 +200,8 @@ PanelWindow {
     NumberAnimation {id:tabFadeAnimation;target:tabFade;property:"value";from:0;to:1;duration:S.normal;easing.type:Easing.OutCubic}
     QtObject {id:tabFade;property real value:1}
     Translate {id:tabSlide;x:(1-tabFade.value)*10}
-    onCategoryChanged: tabFadeAnimation.restart()
+    onCategoryChanged: { tabFadeAnimation.restart(); if (shown) EditBus.categoryShown("clock", categories[category].title, categories[category].group) }
     Shortcut {sequence:"Escape";context:Qt.WindowShortcut;enabled:editor.shown;onActivated:editor.closeEditor()}
+    Shortcut {sequences:[StandardKey.Undo];context:Qt.WindowShortcut;enabled:editor.shown;onActivated:{editor.finish();editor.settings.undoStudio()}}
+    Shortcut {sequences:[StandardKey.Redo,"Ctrl+Shift+Z"];context:Qt.WindowShortcut;enabled:editor.shown;onActivated:{editor.finish();editor.settings.redoStudio()}}
 }

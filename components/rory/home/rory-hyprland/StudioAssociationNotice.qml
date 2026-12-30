@@ -13,8 +13,9 @@ ColumnLayout {
         text:{
             const request=notice.manager.pending
             if (!request) return ""
-            const editors=request.clockConflict && request.audioConflict ? "el reloj y el visualizador"
-                : request.clockConflict ? "el reloj" : "el visualizador"
+            const clock=notice.manager.clockDraft(request),audio=notice.manager.audioDraft(request)
+            const editors=clock && audio ? "el reloj y el visualizador"
+                : clock ? "el reloj" : "el visualizador"
             return "Este fondo reemplazaría cambios sin guardar en " + editors + "."
         }
         color:"#dfc8d3";wrapMode:Text.WordWrap

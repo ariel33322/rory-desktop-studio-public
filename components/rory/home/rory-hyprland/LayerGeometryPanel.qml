@@ -4,6 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "LayerGeometry.js" as Geometry
 import "IndependentCurve.js" as Curve
+import "GeometryEngine.js" as Engine
+import "AudioLayers.js" as Layers
+import QtQuick.Window
 ColumnLayout {
  id:panel
  objectName:"geometryEditor"
@@ -48,14 +51,58 @@ ColumnLayout {
   Layout.fillWidth:true
   visible:panel.linearMode
   readonly property var config:panel.settings.visualizerLinear
+  readonly property bool fullSides:Engine.linearSides(config).length>0
+  // Effective values on this screen, from the same functions the renderer uses.
+  // Every layer has its own count: the measures shown are those of the densest one on the line.
+  readonly property var counts:{
+   const document=panel.controller.document
+   const found=document ? document.layers.filter(layer=>layer.enabled && Layers.followsLine(panel.settings,layer)).map(layer=>Engine.effectiveCount(panel.settings,layer)) : []
+   return found.length ? found : [Engine.effectiveCount(panel.settings)]
+  }
+  readonly property bool mixedCounts:counts.some(count=>count!==counts[0])
+  readonly property var layout:Engine.linearLayout(config,Screen.width>0 ? Screen.width : 1920,Screen.height>0 ? Screen.height : 1080,Math.max(...counts))
+  readonly property var metrics:Engine.linearMetrics(config,layout.frame,1,false)
   id:linePanel
+  Label {visible:panel.settings.visualizerLinearError!==undefined && panel.settings.visualizerLinearError!=="";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#ecb0c2";font.pixelSize:11
+   text:(panel.settings.visualizerLinearError || "")+". Se dibuja con valores predeterminados; el dato guardado se conserva sin cambios hasta que edites la línea."}
   Label {text:"Colocación";color:"#ded5da"}
   StudioCombo {
+   objectName:"linearPlacement"
    Layout.fillWidth:true
-   readonly property var edges:["free","top","bottom","left","right"]
-   model:["Libre","Borde superior","Borde inferior","Borde izquierdo","Borde derecho"]
-   currentIndex:edges.indexOf(linePanel.config.edge)
-   onActivated:index=>panel.controller.editLinear({edge:edges[index]})
+   readonly property var edges:["free","top","bottom","left","right","sides"]
+   model:["Libre","Borde superior","Borde inferior","Borde izquierdo","Borde derecho","Bordes completos de la pantalla"]
+   currentIndex:linePanel.fullSides ? 5 : edges.indexOf(linePanel.config.edge)
+   onActivated:index=>{
+    if(index<5){panel.controller.editLinear({edge:edges[index],span:"segment"});return}
+    const current=linePanel.config.sides,edge=linePanel.config.edge
+    const sides=current && Engine.linearSides({span:"sides",sides:current}).length ? current
+        : edge==="free" ? {top:true,right:true,bottom:true,left:true} : {top:edge==="top",right:edge==="right",bottom:edge==="bottom",left:edge==="left"}
+    panel.controller.editLinear({span:"sides",sides:sides,edge:edge==="free" ? Engine.linearSides({span:"sides",sides:sides})[0] : edge})
+   }
+  }
+  Label {visible:linePanel.fullSides;Layout.fillWidth:true;wrapMode:Text.WordWrap;color:"#b6a3ad";font.pixelSize:11
+   text:"Cada borde marcado se cubre de extremo a extremo con el tamaño real de la pantalla. Los bordes contiguos se unen en diagonal en las esquinas."}
+  GridLayout {
+   visible:linePanel.fullSides;Layout.fillWidth:true;columns:2;columnSpacing:8
+   Repeater {
+    model:[{key:"top",label:"Superior"},{key:"right",label:"Derecho"},{key:"bottom",label:"Inferior"},{key:"left",label:"Izquierdo"}]
+    delegate:StudioToggle {
+     required property var modelData
+     objectName:"linearSide_"+modelData.key
+     text:modelData.label
+     readonly property var selected:Engine.linearSides(linePanel.config)
+     checked:selected.includes(modelData.key)
+     // At least one edge must stay selected.
+     enabled:!(checked && selected.length===1)
+     onToggled:{
+      const sides=Object.assign({top:false,right:false,bottom:false,left:false},linePanel.config.sides || {})
+      sides[modelData.key]=checked
+      const order=Engine.linearSides({span:"sides",sides:sides})
+      if(!order.length){checked=true;return}
+      panel.controller.editLinear({sides:sides,edge:order.includes(linePanel.config.edge) ? linePanel.config.edge : order[0]})
+     }
+    }
+   }
   }
   StudioCombo {
    Layout.fillWidth:true
@@ -68,12 +115,13 @@ ColumnLayout {
    model:[{key:"x",label:"Posición X",min:0,max:100},
        {key:"y",label:"Posición Y",min:0,max:100},{key:"inset",label:"Distancia al borde",min:0,max:4096},
        {key:"length",label:"Longitud de la línea",min:24,max:4096},{key:"height",label:"Altura máxima de las barras",min:1,max:2160},
-       {key:"thickness",label:"Grosor de las barras",min:1,max:100},{key:"gap",label:"Separación mínima",min:0,max:100},
-       {key:"count",label:"Cantidad de barras",min:24,max:384}]
+       {key:"thickness",label:"Grosor de las barras",min:1,max:100},{key:"gap",label:"Separación mínima",min:0,max:100}]
    delegate:VisualizerSlider {
     required property var modelData
     Layout.fillWidth:true
-    visible:modelData.key==="x" ? !["left","right"].includes(linePanel.config.edge)
+    objectName:"linear_"+modelData.key
+    visible:linePanel.fullSides ? !["x","y","length"].includes(modelData.key)
+        : modelData.key==="x" ? !["left","right"].includes(linePanel.config.edge)
         : modelData.key==="y" ? !["top","bottom"].includes(linePanel.config.edge)
         : modelData.key==="inset" ? linePanel.config.edge!=="free" : true
     controller:panel.controller
@@ -81,14 +129,23 @@ ColumnLayout {
     explanation:""
     from:modelData.min
     to:modelData.max
-    suffix:modelData.key==="x" || modelData.key==="y" ? " %" : modelData.key==="count" ? "" : " px"
+    suffix:modelData.key==="x" || modelData.key==="y" ? " %" : " px"
     decimals:0
     step:1
     value:linePanel.config[modelData.key]
     onValueEdited:v=>panel.controller.editLinear({[modelData.key]:v})
    }
   }
-  StudioToggle {text:"Ajustar con puntero";checked:panel.settings.visualizerPointerEditMode;onToggled:panel.settings.visualizerPointerEditMode=checked}
+  Label {
+   objectName:"linearEffective";Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:11
+   color:linePanel.metrics.thicknessLimited || linePanel.metrics.gapLimited || linePanel.metrics.depth<linePanel.config.height ? "#e4b0c0" : "#b6a3ad"
+   text:(linePanel.mixedCounts ? "En esta pantalla, la capa con más barras: " : "En esta pantalla: ")+linePanel.layout.points.length+" barras cada "+linePanel.metrics.cell.toFixed(2)+" px · grosor "+linePanel.metrics.width.toFixed(2)+" px · separación "+linePanel.metrics.gap.toFixed(2)+" px · altura máxima "+linePanel.metrics.depth.toFixed(0)+" px"
+       +(linePanel.metrics.gapLimited ? ". No cabe la separación pedida: cede la separación." : linePanel.metrics.thicknessLimited ? ". El grosor se reduce para respetar la separación." : "")
+       +(linePanel.metrics.depth<linePanel.config.height ? " La altura se limita al espacio disponible." : "")
+       // Read only from the computed layout: during a mode switch fullSides/config may still be stale.
+       +(linePanel.layout.frame.allocation ? " Reparto: "+linePanel.layout.frame.sides.map(side=>({top:"arriba",right:"derecha",bottom:"abajo",left:"izquierda"})[side]+" "+linePanel.layout.frame.allocation[side]).join(", ")+" (una barra como mínimo por borde; el resto, según su longitud)." : "")
+  }
+  StudioToggle {visible:!linePanel.fullSides;text:"Ajustar con puntero";checked:panel.settings.visualizerPointerEditMode;onToggled:panel.settings.visualizerPointerEditMode=checked}
  }
  ColumnLayout {Layout.fillWidth:true;visible:!panel.linearMode && (panel.shared || !panel.geometry.inherited)
   StudioCombo {Layout.fillWidth:true;objectName:"localGeometry";model:["Círculo","Elipse","Cuadrado","Triángulo","Estrella","Onda libre"];currentIndex:panel.shapes.indexOf(panel.localSettings.visualizerGeometry);onActivated:index=>{panel.forceActiveFocus();panel.edit("visualizerGeometry",panel.shapes[index])}}

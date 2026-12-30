@@ -20,8 +20,10 @@ PanelWindow {
     readonly property var snap: service.sample
     readonly property var metrics: cfg.overlayMetrics.split(",").filter(x => x)
     readonly property string corner: cfg.overlayCorner
+    // Rory System Monitor Studio draws instead while it has a design (or is being edited).
+    property bool replaced: false
     screen: modelData
-    visible: cfg.overlayEnabled && modelData === studio.targetScreen
+    visible: cfg.overlayEnabled && modelData === studio.targetScreen && !replaced
     anchors {
         top: corner.startsWith("top")
         bottom: corner.startsWith("bottom")

@@ -33,7 +33,7 @@ ColumnLayout {
     }
     function visibleKey(id) {
         return ({network: "showNetwork", bluetooth: "showBluetooth", audio: "showAudio", battery: "showBattery",
-            clock: "showClock", power: "showPower"})[id] ?? ""
+            clock: "showClock", power: "showPower", updates: "showUpdates"})[id] ?? ""
     }
     function isShown(id) {
         if (id === "notifications") return studio.notificationOptions.showIcon
@@ -175,6 +175,18 @@ ColumnLayout {
                     }
                 }
             }
+        }
+        StudioToggle {
+            objectName: "roryModule_aiMonitor"
+            text: "Monitoreo de IA · aspecto y avisos en su sección de Studio"
+            checked: !!editor.studio.aiMonitor?.config.show
+            onToggled: editor.studio.aiMonitor.set("show",checked)
+        }
+        StudioToggle {
+            objectName: "roryModule_updates"
+            text: "Actualizaciones (icono con contador, junto a la campana)"
+            checked: editor.style.showUpdates
+            onToggled: editor.set("showUpdates", checked)
         }
         StudioToggle {
             visible: editor.style.showClock

@@ -141,6 +141,36 @@ def reserve_output(directory):
     raise RuntimeError("No se pudo reservar un nombre único para la grabación.")
 
 
+def ensure_full_hd(directory, name):
+    base = Path(f"/proc/self/fd/{directory}")
+    source = base / name
+
+    def dimensions(path):
+        return subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "csv=p=0", str(path),
+        ], pass_fds=(directory,), text=True).strip()
+
+    if dimensions(source) == "1920,1080":
+        return
+    with tempfile.NamedTemporaryFile(dir=base, prefix=".hd-", suffix=".mp4", delete=False) as tmp:
+        target = Path(tmp.name)
+    try:
+        subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source),
+            "-map", "0:v:0", "-map", "0:a?", "-vf",
+            "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            "pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,setsar=1",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+            "-pix_fmt", "yuv420p", "-c:a", "copy", str(target),
+        ], pass_fds=(directory,), check=True)
+        if dimensions(target) != "1920,1080":
+            raise RuntimeError("Resolución incorrecta")
+        os.replace(target, source)
+    finally:
+        target.unlink(missing_ok=True)
+
+
 def record(mode, control, runtime, lock_fd):
     interrupted = False
 
@@ -164,7 +194,7 @@ def record(mode, control, runtime, lock_fd):
         ipc = runtime / "recorder.sock"
         ipc.unlink(missing_ok=True)
         command = [
-            "gpu-screen-recorder", *capture, "-c", "mp4", "-f", "60", "-fm", "cfr",
+            "gpu-screen-recorder", *capture, "-s", "1920x1080", "-c", "mp4", "-f", "60", "-fm", "cfr",
             "-k", "h264", "-encoder", "gpu", "-fallback-cpu-encoding", "no",
             "-q", "high", "-tune", "performance", "-a", "default_output", "-ac", "aac",
             "-v", "no", "-ipc", str(ipc), "-o", f"/proc/self/fd/{directory}/{name}",
@@ -188,6 +218,10 @@ def record(mode, control, runtime, lock_fd):
                 log.seek(max(0, log.seek(0, os.SEEK_END) - 1500))
                 detail = log.read().decode(errors="replace").strip()
                 raise RuntimeError(f"El grabador no guardó un MP4 correctamente. {detail or 'Sin detalles del grabador.'}")
+        try:
+            ensure_full_hd(directory, name)
+        except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+            raise RuntimeError(f"No se pudo finalizar en Full HD. Original conservado: {name}") from exc
         notify("Grabación guardada", str(OUTPUT / name))
     finally:
         if name is not None:

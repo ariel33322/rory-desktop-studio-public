@@ -16,12 +16,14 @@ Rectangle {
     property var notificationSource: null
     property var notificationOptions: null
     readonly property bool isNotifications: page === "notifications"
+    readonly property bool isRory: page === "rory"            // centro exclusivo de Rory (RoryAssistantCenter)
+    readonly property bool bare: isNotifications || isRory     // sin la cabecera de los paneles de control
     readonly property bool sakura: theme === "sakura" && (page === "battery" || isNotifications)
     property int maximumHeight: 740
     property real opening: 1
     signal dismissed()
-    implicitWidth: Math.min(availablePanelWidth, isNotifications ? (notificationOptions?.panelWidth ?? 400) : page === "audio" || page === "battery" ? 374 : 338)
-    implicitHeight: Math.min(maximumHeight, (isNotifications ? 30 : sakura ? 76 : 98) + ((loader.item as Item)?.implicitHeight ?? 0))
+    implicitWidth: Math.min(availablePanelWidth, isNotifications ? (notificationOptions?.panelWidth ?? 400) : isRory ? 390 : page === "aiMonitor" ? (services && services.aiMonitor && services.aiMonitor.look.panelLayout === "stack" ? 380 : services?.aiMonitor?.providers?.length > 2 ? 1020 : 620) : page === "updates" ? 430 : page === "audio" || page === "battery" ? 374 : 338)
+    implicitHeight: Math.min(maximumHeight, (bare ? 30 : sakura ? 76 : 98) + ((loader.item as Item)?.implicitHeight ?? 0))
     radius: 12
     color: {
         if (isNotifications) return Qt.rgba(sakura ? 18/255 : 14/255, sakura ? 11/255 : 12/255, sakura ? 20/255 : 16/255, Math.min(1,Math.max(.55,notificationOptions?.opacity ?? .96)))
@@ -52,31 +54,32 @@ Rectangle {
     }
     Image { x: card.width-43; y: card.height-43; width: 35; height: 35; visible: !card.isNotifications; source: Theme.art(card.sakura ? "sakura" : "crimson","panel-rose"); opacity: card.opening; scale: card.opening; enabled: false }
     Column {
-        anchors.fill: parent; anchors.margins: card.isNotifications ? 15 : 18; spacing: 8
+        anchors.fill: parent; anchors.margins: card.bare ? 15 : 18; spacing: 8
         RowLayout {
             id: header
-            visible: !card.isNotifications
+            visible: !card.bare
             width: parent.width; height: 32
-            RoryGlyph { kind: card.page === "battery" ? "battery" : card.page === "network" ? "network" : card.page === "bluetooth" ? "bluetooth" : card.page === "audio" ? "audio" : card.page === "wallpaper" ? "wallpaper" : "power"; Layout.preferredWidth: 23; Layout.preferredHeight: 23; ink: card.sakura ? "#FF9DC3" : "#ffdbe2" }
+            Text {visible:card.page==="aiMonitor"; text:"✳"; color:card.sakura ? "#FF9DC3" : "#ffdbe2"; font.pixelSize:21}
+            RoryGlyph { visible:card.page!=="aiMonitor"; kind: card.page === "battery" ? "battery" : card.page === "network" ? "network" : card.page === "bluetooth" ? "bluetooth" : card.page === "audio" ? "audio" : card.page === "wallpaper" ? "wallpaper" : card.page === "updates" ? "updates" : "power"; Layout.preferredWidth: 23; Layout.preferredHeight: 23; ink: card.sakura ? "#FF9DC3" : "#ffdbe2" }
             Text {
                 Layout.fillWidth: true
-                text: ({network:"Wi-Fi",bluetooth:"Bluetooth",audio:"Audio",battery:"Batería",power:"Energía",wallpaper:"Fondo de pantalla"})[card.page] ?? ""
+                text: ({aiMonitor:"Monitoreo de IA",network:"Wi-Fi",bluetooth:"Bluetooth",audio:"Audio",battery:"Batería",power:"Energía",wallpaper:"Fondo de pantalla",updates:"Actualizaciones"})[card.page] ?? ""
                 color: card.sakura ? "#F7C7DA" : "#fff2f4"; font.pixelSize: 21; font.family: "Liberation Serif"
             }
             RoryButton { theme: card.sakura ? "sakura" : "crimson"; text: "×"; hint: "Cerrar controles"; onClicked: card.dismissed() }
         }
-        PanelRule { height: 9; visible: !card.isNotifications && !card.sakura }
+        PanelRule { height: 9; visible: !card.bare && !card.sakura }
         ScrollView {
             id: scroll
             width: parent.width
-            height: Math.max(0,card.height - (card.isNotifications ? 30 : card.sakura ? 76 : 98))
+            height: Math.max(0,card.height - (card.bare ? 30 : card.sakura ? 76 : 98))
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             Loader {
                 id: loader
                 width: parent.width
-                sourceComponent: ({notifications:notificationPage,network:networkPage,bluetooth:bluetoothPage,audio:audioPage,battery:batteryPage,power:powerPage,wallpaper:wallpaperPage})[card.page] ?? null
+                sourceComponent: ({aiMonitor:aiPage,rory:roryPage,notifications:notificationPage,network:networkPage,bluetooth:bluetoothPage,audio:audioPage,battery:batteryPage,power:powerPage,wallpaper:wallpaperPage,updates:updatesPage})[card.page] ?? null
             }
         }
     }
@@ -90,6 +93,15 @@ Rectangle {
     Component { id: bluetoothPage; BluetoothPanel { services: card.services; onAdvanced: card.advanced("kcm_bluetooth") } }
     Component { id: audioPage; AudioPanel { services: card.services; onAdvanced: card.advanced("kcm_pulseaudio") } }
     Component {
+        id: roryPage
+        RoryAssistantCenter {
+            theme: card.theme
+            link: card.notificationSource?.rory ?? null
+            options: card.notificationSource?.roryOptions ?? null
+            onDismissed: card.dismissed()
+        }
+    }
+    Component {
         id: notificationPage
         RoryNotificationCenter {
             theme: card.theme
@@ -100,6 +112,13 @@ Rectangle {
     }
     Component { id: batteryPage; BatteryPanel { theme: card.theme; services: card.services; onAdvanced: card.advanced("kcm_powerdevilprofilesconfig") } }
     Component { id: powerPage; PowerPanel { onDismissed: card.dismissed() } }
+    Component { id: aiPage; AiMonitorCard {
+        service: card.services.aiMonitor
+        theme: card.theme
+        onSettingsRequested: { service.openRequested(); card.dismissed() }
+    } }
+    Component { id: updatesPage; UpdateCenterPanel { theme: card.theme; service: card.services ? card.services.updates : null
+            onOpenSettings: { if (card.services && card.services.updates) card.services.updates.settingsRequested(); card.dismissed() } } }
     Component { id: wallpaperPage; WallpaperPanel { settings: card.wallpaperSettings } }
     DecorHost { anchors.fill: parent; z: 10; component: card.isNotifications ? "notifications" : "panels"; placement: "front"; theme: card.theme; open: card.opening > .02; panelPulse: card.opening }
     FrameProbe { surface: card.isNotifications ? "notifications" : "panels" }

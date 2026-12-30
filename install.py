@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-COMPONENTS = ("rory", "base", "crimson-noir", "infinite-desktop", "skwd-wall", "assistant")
+COMPONENTS = ("rory", "base", "crimson-noir", "infinite-desktop", "skwd-wall", "thermal", "voice", "assistant")
 MAIN = ".config/hypr/hyprland.lua"
 MODULE = ".config/hypr/rory-distribution.lua"
 SKWD = ".local/share/rory-deck-native/"
@@ -29,6 +29,32 @@ BINDINGS = {
     "rory": [(64, "P", "Abrir Rory Desktop Studio",
               'qs ipc -p "$HOME/rory-hyprland/shell.qml" call rory toggleStudio')],
     "skwd-wall": [(64, "W", "Abrir Skwd-wall", '"$HOME/.local/share/rory-deck-native/control" picker')],
+    "thermal": [(64, "O", "Abrir Rory Thermal Control", '"$HOME/.local/bin/rory-thermal"')],
+}
+# Atajos secundarios: si la combinación ya está ocupada se omiten con un aviso.
+ALT_TAB = '''do
+    local eligiendo = false
+    local function mover(paso)
+        return function()
+            eligiendo = true
+            hl.dispatch(hl.dsp.global("rory:ventana-" .. paso))
+        end
+    end
+    hl.bind("ALT + Tab", mover("siguiente"), { repeating = true })
+    hl.bind("ALT + SHIFT + Tab", mover("anterior"), { repeating = true })
+    hl.on("input.keyboard.key", function(key, _, state)
+        if eligiendo and state == 0 and key == 64 then -- Alt izquierdo en XKB.
+            eligiendo = false
+            hl.dispatch(hl.dsp.global("rory:ventana-elegir"))
+        end
+    end)
+end'''
+OPTIONAL_BINDINGS = {
+    "rory": [
+        (((64, "M"),), "Super + M (modos)", 'hl.bind("SUPER + M", hl.dsp.global("rory:modos"))'),
+        (((64, "V"),), "Super + V (portapapeles)", 'hl.bind("SUPER + V", hl.dsp.global("rory:portapapeles"))'),
+        (((8, "Tab"), (9, "Tab")), "Alt + Tab (selector de ventanas)", ALT_TAB),
+    ],
 }
 AUTOSTART = {
     "rory": 'qs -n -d -p "$HOME/rory-hyprland/shell.qml"',
@@ -80,6 +106,14 @@ def preflight(selected, packages):
         if check != "OK":
             raise ValueError("Assistant requiere Python 3.12+, PyGObject, Pycairo, GTK 3, "
                              "GtkLayerShell 0.1, WebKitGTK 4.1 y Soup 3. Usa el Python del sistema.")
+    if {"thermal", "voice"} & set(selected) and probe(["/usr/bin/python3", "-c", "import PySide6.QtWidgets, PySide6.QtQuick; print('OK')"]) != "OK":
+        missing.add("pyside6" if manager == "pacman" else "PySide6 (Python del sistema)")
+    if "thermal" in selected:
+        missing.update(name for name in ("jq",) if not shutil.which(name))
+        if not shutil.which("hyprctl"):
+            missing.add("hyprland")
+    if "voice" in selected:
+        print("Voice Studio necesita la voz Kokoro: instala assistant y ejecuta rory-setup-dora.")
     if not missing:
         return
     if packages and manager == "pacman":
@@ -103,20 +137,34 @@ def active_binds():
     return rows
 
 
+def shortcut(mask, key):
+    return " + ".join([*(name for bit, name in [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")] if mask & bit), key])
+
+
+def taken(rows, mask, key, previous):
+    """Una combinación ocupada una sola vez y ya escrita por la instalación anterior es nuestra.
+
+    Con configuración Lua, Hyprland no informa de la orden de cada atajo: solo se puede reconocer por la tecla."""
+    count = sum(row.get("modmask") == mask and str(row.get("key", "")).upper() == key.upper() for row in rows)
+    own = bool(previous) and f'hl.bind("{shortcut(mask, key)}"'.lower() in previous.lower()
+    return count > own
+
+
 def lua_integration(selected, bind, autostart, previous):
     lines = ["-- Generado por Rory Desktop Studio."]
     if bind:
         rows = active_binds()
         for item in selected:
             for mask, key, _, command in BINDINGS.get(item, ()):
-                clashes = [row for row in rows if row.get("modmask") == mask and
-                           str(row.get("key", "")).upper() == key and
-                           not (previous and row.get("dispatcher") == "exec" and row.get("arg") == command)]
-                if clashes:
+                if taken(rows, mask, key.upper(), previous):
                     raise ValueError(f"El atajo con máscara {mask} y tecla {key} está asignado. Instala sin ese módulo o sin atajos.")
-                modifiers = [name for bit, name in [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")] if mask & bit]
-                label = " + ".join([*modifiers, key])
-                lines.append(f'hl.bind("{label}", hl.dsp.exec_cmd([[{command}]]))')
+                lines.append(f'hl.bind("{shortcut(mask, key)}", hl.dsp.exec_cmd([[{command}]]))')
+        for item in selected:
+            for keys, name, code in OPTIONAL_BINDINGS.get(item, ()):
+                if any(taken(rows, mask, key, previous) for mask, key in keys):
+                    print(f"Atajo omitido, ya está asignado: {name}")
+                else:
+                    lines.append(code)
     if autostart:
         for item in selected:
             if item in AUTOSTART:
@@ -163,7 +211,8 @@ def assistant_payloads():
             raise ValueError(f"El archivo del asistente no coincide con la distribución: {name}")
         yield f"{APP}/{name}", (data, file.stat().st_mode & 0o777)
     for name, relative in (("rory", "assistant/bin/rory"), ("rory-avatar", "avatar-desktop/bin/rory-avatar"),
-                           ("rory-setup-local", "assistant/bin/setup-local"), ("rory-setup-voice", "assistant/bin/setup-voice")):
+                           ("rory-setup-local", "assistant/bin/setup-local"), ("rory-setup-voice", "assistant/bin/setup-voice"),
+                           ("rory-setup-dora", "assistant/bin/setup-dora")):
         launcher = f'#!/bin/sh\nexec "$HOME/{APP}/{relative}" "$@"\n'
         yield ".local/bin/" + name, (launcher.encode(), 0o755)
 
@@ -260,7 +309,8 @@ class Installation:
             desired[MAIN] = (bytes.fromhex(baseline["data"]) + HOOK.encode(), baseline["mode"])
             integrated = [item for item in selected if item != "skwd-wall"
                           or SKWD + "usr/bin/skwd-walld" in desired]
-            desired[MODULE] = (lua_integration(integrated, *integration, MODULE in self.old.get("files", {})), 0o644)
+            previous = self.read(MODULE)[0].decode() if MODULE in self.old.get("files", {}) and self.read(MODULE) else ""
+            desired[MODULE] = (lua_integration(integrated, *integration, previous), 0o644)
         current = self.old.get("files", {})
         writes = {SKWD + "config/config.json": new_skwd_config} if new_skwd_config else {}
         for name in sorted(current.keys() | desired.keys()):
@@ -371,7 +421,7 @@ def main():
                     raise ValueError("No hay una instalación administrada")
                 integration = tuple(install.old["integration"])
             else:
-                selected = [c for c in COMPONENTS if c != "assistant"] if args.action == "completa" else args.componentes
+                selected = [c for c in COMPONENTS if c not in {"thermal", "voice", "assistant"}] if args.action == "completa" else args.componentes
                 if not selected:
                     desired = input("Componentes (" + ", ".join(COMPONENTS) + "): ").split()
                     if not desired or any(item not in COMPONENTS for item in desired):

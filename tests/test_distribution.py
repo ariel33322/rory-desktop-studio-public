@@ -101,6 +101,38 @@ class DistributionTests(unittest.TestCase):
         with patch.object(installer.shutil, "which", return_value=None), self.assertRaises(ValueError):
             installer.preflight(["rory"], False)
 
+    def test_update_recognizes_own_lua_binds(self):
+        """Con configuración Lua, Hyprland informa de una referencia en lugar de la orden."""
+        with patch.object(installer, "active_binds", return_value=[]):
+            first = installer.lua_integration(["rory", "thermal"], True, False, "").decode()
+        for text in ("SUPER + P", "SUPER + O", "rory:modos", "rory:portapapeles", "ventana-elegir"):
+            self.assertIn(text, first)
+        own = [{"modmask": m, "key": k, "dispatcher": "HL.Dispatcher(exec_cmd)", "arg": "61"}
+               for m, k in ((64, "P"), (64, "O"), (64, "M"), (64, "V"), (8, "Tab"), (9, "Tab"))]
+        with patch.object(installer, "active_binds", return_value=own):
+            self.assertEqual(installer.lua_integration(["rory", "thermal"], True, False, first).decode(), first)
+            with self.assertRaises(ValueError):
+                installer.lua_integration(["thermal"], True, False, "")
+        with patch.object(installer, "active_binds", return_value=own[2:3]):
+            partial = installer.lua_integration(["rory"], True, False, "").decode()
+        self.assertNotIn("rory:modos", partial)
+        self.assertIn("rory:portapapeles", partial)
+
+    def test_new_programs_install_with_launchers(self):
+        instance = installer.Installation(self.home)
+        self.addCleanup(instance.lock.close)
+        instance.transact(instance.plan(["thermal", "voice", "assistant"], (False, False)))
+        for name in ("rory-thermal", "rory-voice-studio", "rory-setup-dora"):
+            self.assertTrue(os.access(self.home / ".local/bin" / name, os.X_OK), name)
+        self.assertTrue((self.home / installer.APP / "runtime/dora-requirements.txt").is_file())
+        self.assertTrue(os.access(self.home / ".local/share/rory-thermal-control/frontend/abrir.sh", os.X_OK))
+        import shlex
+        for desktop, binary in (("rory-thermal-control.desktop", "rory-thermal"),
+                                ("rory-voice-studio.desktop", "rory-voice-studio")):
+            text = (self.home / ".local/share/applications" / desktop).read_text()
+            exec_line = next(l.split("=", 1)[1] for l in text.splitlines() if l.startswith("Exec="))
+            self.assertEqual(shlex.split(exec_line), ["sh", "-c", f"exec ~/.local/bin/{binary}"])
+
     def test_wallpaper_only_uses_discovered_bindings(self):
         data = [{"key": "K", "modmask": 64, "dispatcher": "exec", "arg": "qs call rory toggleStudio"},
                 {"key": "Q", "modmask": 64, "dispatcher": "exec", "arg": "unrelated"}]

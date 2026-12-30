@@ -102,7 +102,7 @@ def unit():
 
     # perfiles
     p = persona.load('rory')
-    check('perfil inicial provisional', p['provisional'] and p['nombre'] == 'Rory Mercury')
+    check('perfil inicial definido (6.2-B, ya no provisional)', not p['provisional'] and p['nombre'] == 'Rory Armidel' and 'Juguetona' in p['humor'])
     try:
         persona.save({**p, 'nombre': ''})
         check('perfil sin nombre rechazado', False)
@@ -152,7 +152,12 @@ def unit():
     st.mem_add('preferencia', 'Le gusta el café de olla')
     msgs3, info3 = context.build(st, s, p, conv, st.messages(c2['id']), 'local')
     check('recuerdo nuevo: sistema intacto y dato en la nota', msgs3[0] == msgs2[0] and 'café de olla' in msgs3[-1]['content'], msgs3[-1]['content'][-200:])
+    before = s.data['ai']['context']['cloud_history_tokens']
+    _, info_d = context.build(st, s, p, {**conv, 'window_start': None}, hist, 'cloud')
+    check('nube dentro de su presupuesto', info_d['history_tokens'] <= before, info_d)
+    s.data['ai']['context']['cloud_history_tokens'] = 6000
     msgs_c, info_c = context.build(st, s, p, {**conv, 'window_start': None}, hist, 'cloud')
+    s.data['ai']['context']['cloud_history_tokens'] = before
     check('la nube admite más historial que local', info_c['history_messages'] > info['history_messages'])
     check('el sistema no cambia con la hora (sin minutos)', '(Hora:' not in msgs[0]['content'])
     s.data['memory']['enabled'] = False

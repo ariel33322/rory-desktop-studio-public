@@ -7,9 +7,10 @@ Item {
     required property WallpaperSettings settings
     required property WindowCoverage windowCoverage
     required property string monitorName
+    property bool keepEditGeometry: false
+    readonly property bool spectrumEnabled: settings.effectiveVisualizerEnabled && settings.spectrumEffect
     anchors.fill: parent
-    visible: settings.effectiveVisualizerEnabled && settings.spectrumEffect
-        && !windowCoverage.isCovered(monitorName, "visualizer")
+    visible: spectrumEnabled && !windowCoverage.isCovered(monitorName, "visualizer")
 
     readonly property real imageScale: settings.fitMode === "fit"
         ? Math.min(width / 1920, height / 1080)
@@ -23,10 +24,12 @@ Item {
     readonly property real circleRadiusX: settings.visualizerEffectiveRadiusX * imageScale * settings.visualizerScale
     readonly property real circleRadiusY: settings.visualizerEffectiveRadiusY * imageScale * settings.visualizerScale
 
+    readonly property var spectrum: spectrumLoader.item
     Loader {
+        id: spectrumLoader
         anchors.fill: parent
         z: 4
-        active: visualizer.visible
+        active: visualizer.spectrumEnabled && (visualizer.visible || visualizer.keepEditGeometry)
         sourceComponent: radialSpectrum
     }
     Component {

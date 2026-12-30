@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtCore
 import "WallpaperIdentity.js" as Wallpaper
+import "ClockStudio.js" as Studio
 
 Item {
     id: root
@@ -64,13 +65,6 @@ Item {
             return value
         } catch (_) { return null }
     }
-    function editElement(index, changes) {
-        const next = readElements(elementsData)
-        if (!next || !next[index]) return
-        Object.assign(next[index], changes)
-        const data = JSON.stringify(next)
-        if (readElements(data)) elementsData = data
-    }
     Settings {
         id: elements
         location: root.storagePath
@@ -83,9 +77,93 @@ Item {
     property alias outlineColor: outline.outlineColor
     property alias outlineOpacity: outline.outlineOpacity
     property alias outlineWidth: outline.outlineWidth
-    readonly property var editableKeys: ["elementsData", "timeSize", "accent", "textColor", "title", "signature", "widgetOpacity", "leftPercent", "topPercent", "use24Hour", "customWidth", "customHeight", "fontFamily", "fontWeight", "clockRotation", "showSeconds", "showDate", "elementSpacing", "horizontalAlignment", "verticalAlignment", "backgroundEnabled", "backgroundColor", "backgroundOpacity", "backgroundRadius", "backgroundImage", "backgroundX", "backgroundY", "backgroundWidth", "backgroundHeight", "backgroundScale", "backgroundRotation", "backgroundFit", ...Object.keys(outlineDefaults)]
+    readonly property var editableKeys: ["studioData", "elementsData", "timeSize", "accent", "textColor", "title", "signature", "widgetOpacity", "leftPercent", "topPercent", "use24Hour", "customWidth", "customHeight", "fontFamily", "fontWeight", "clockRotation", "showSeconds", "showDate", "elementSpacing", "horizontalAlignment", "verticalAlignment", "backgroundEnabled", "backgroundColor", "backgroundOpacity", "backgroundRadius", "backgroundImage", "backgroundX", "backgroundY", "backgroundWidth", "backgroundHeight", "backgroundScale", "backgroundRotation", "backgroundFit", ...Object.keys(outlineDefaults)]
     function snapshot() { const result = {}; for (const key of editableKeys) result[key] = root[key]; result.backgroundImage = backgroundImageUrl; return result }
-    function apply(value) { for (const key of editableKeys) root[key] = value[key] }
+    function apply(value) { for (const key of editableKeys) root[key] = value[key]; clearStudioHistory() }
+
+    // ---- Rory Clock Studio ------------------------------------------------
+    // Without a studio document the clock keeps its original renderer. The
+    // editor works on `studioView`: the saved document or, before the first
+    // edit, a draft that the clock on the editor screen measured from the
+    // current design. The first edit stores that draft, so nothing changes
+    // on screen until the user edits something.
+    property alias studioData: studioStore.data
+    readonly property var studioDoc: Studio.parse(studioData)
+    property var studioDraft: null
+    readonly property var studioView: studioDoc || studioDraft
+    property var selection: []
+    readonly property string primaryId: selection.length ? selection[selection.length - 1] : "clock"
+    readonly property var primaryElement: studioView && primaryId !== "clock" ? Studio.find(studioView.elements, primaryId) : null
+    property var studioPreview: null           // {anim, targets, t} while the keyframe editor previews
+    property var studioBoxes: ({})             // element boxes measured on the editor screen
+    property var undoStack: []
+    property var redoStack: []
+    property string lastMergeKey: ""
+    property double lastEditTime: 0
+    signal studioPlay(string assignmentId)
+    signal studioStop()
+    function clearStudioHistory() { undoStack = []; redoStack = []; lastMergeKey = "" }
+    // mutator(doc) edits a copy; mergeKey groups continuous gestures into one undo step.
+    function editStudio(mutator, mergeKey) {
+        const base = studioView
+        if (!base) return false
+        const doc = Studio.copy(base)
+        if (mutator(doc) === false) return false
+        const next = JSON.stringify(Studio.normalize(doc))
+        const previous = studioDoc ? studioData : ""
+        if (next === previous) return false
+        const now = Date.now()
+        // Un gesto sobre el escritorio («gesture-N»: arrastre, escala, giro) es un solo paso.
+        if (!(mergeKey && mergeKey === lastMergeKey && (now - lastEditTime < 900 || mergeKey.indexOf("gesture-") === 0)))
+            undoStack = undoStack.concat([previous]).slice(-120)
+        redoStack = []
+        lastMergeKey = mergeKey || ""
+        lastEditTime = now
+        studioData = next
+        return true
+    }
+    function undoStudio() {
+        if (!undoStack.length) return
+        redoStack = redoStack.concat([studioData])
+        studioData = undoStack[undoStack.length - 1]
+        undoStack = undoStack.slice(0, -1)
+        lastMergeKey = ""
+    }
+    function redoStudio() {
+        if (!redoStack.length) return
+        undoStack = undoStack.concat([studioData])
+        studioData = redoStack[redoStack.length - 1]
+        redoStack = redoStack.slice(0, -1)
+        lastMergeKey = ""
+    }
+    function setPath(target, path, value) {
+        const parts = path.split(".")
+        let node = target
+        for (let i = 0; i < parts.length - 1; ++i) node = node[parts[i]]
+        node[parts[parts.length - 1]] = value
+    }
+    // Sets `path` on the given elements ("clock" = every element of `kinds`).
+    function setElements(ids, path, value, mergeKey, kinds) {
+        return editStudio(doc => {
+            const all = ids.indexOf("clock") >= 0
+            const list = doc.elements.filter(e => all ? (!kinds || kinds[e.kind]) : ids.indexOf(e.id) >= 0)
+            if (!list.length) return false
+            for (const e of list) setPath(e, path, Studio.copy(value))
+        }, mergeKey === undefined ? path + ids.join() : mergeKey)
+    }
+    function editElement(index, changes) {
+        const next = readElements(elementsData)
+        if (!next || !next[index]) return
+        Object.assign(next[index], changes)
+        const data = JSON.stringify(next)
+        if (readElements(data)) elementsData = data
+    }
+    Settings {
+        id: studioStore
+        location: root.storagePath
+        category: "RoryClockStudio"
+        property string data: ""
+    }
 
     property alias timeSize: saved.timeSize
     property alias accent: saved.accent
@@ -138,8 +216,8 @@ Item {
         property int timeSize: 76
         property string accent: "#ff174d"
         property string textColor: "#f3eef0"
-        property string title: "ロウリィ・マーキュリー"
-        property string signature: "RORY MERCURY"
+        property string title: "ロウリィ・アルミデル"
+        property string signature: "RORY ARMIDEL"
         property real opacity: 0.98
         property real leftPercent: 0.075
         property real topPercent: 0.24

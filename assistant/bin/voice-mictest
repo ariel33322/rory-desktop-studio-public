@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Prueba guiada con tu voz y tu micrófono. No guarda audio ni transcripciones: solo cifras.
+
+  voice-mictest              ruido de la sala, umbral recomendado y transcripción de una frase leída
+  voice-mictest --wake       además: aciertos al decir «Rory» y activaciones falsas hablando sin decirlo
+  voice-mictest --source N   micrófono concreto (nombre de nodo de PipeWire; por defecto, el predeterminado)
+
+El resultado (sin audio ni texto) queda en tests/results/fase5-usuario-microfono.json.
+"""
+import argparse
+import asyncio
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from core import config  # noqa: E402
+from voice import engines, wake  # noqa: E402
+from voice.audio import FRAME_BYTES, Endpoint, rms  # noqa: E402
+from voice.controller import strip_name  # noqa: E402
+
+PHRASE = 'Rory, ¿qué tiempo hará mañana por la tarde?'
+
+
+def say(msg):
+    print(msg, flush=True)
+
+
+async def frames(cfg, seconds):
+    async with engines.child(*engines.capture_args(cfg)) as mic:
+        for _ in range(int(seconds * 1000 / 30)):
+            yield await asyncio.wait_for(mic.stdout.readexactly(FRAME_BYTES), 3)
+
+
+def wer(ref, hyp):
+    sys.path.insert(0, str(ROOT / 'tests'))
+    from tts_compare import wer as w
+    return w(ref, hyp)
+
+
+async def countdown(text, n=3):
+    say(text)
+    for i in range(n, 0, -1):
+        print(f'  {i}…', end='', flush=True)
+        await asyncio.sleep(1)
+    print(' ¡ya!', flush=True)
+
+
+async def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--wake', action='store_true')
+    ap.add_argument('--source', default='')
+    a = ap.parse_args()
+    cfg = config.merge(config.DEFAULTS, {})['voice']
+    try:
+        saved = json.loads((Path.home() / '.config/rory-assistant/settings.json').read_text()).get('voice', {})
+        cfg.update({k: v for k, v in saved.items() if k in cfg})
+    except (OSError, ValueError):
+        pass
+    if a.source:
+        cfg['source'] = a.source
+    result = {'when': time.strftime('%Y-%m-%d %H:%M'), 'source': cfg['source'] or 'predeterminado',
+              'asr_model': cfg['asr_model']}
+
+    await countdown('1/3 · Silencio: no hables durante 4 segundos (mide el ruido de la sala).')
+    levels = [rms(f) async for f in frames(cfg, 4)]
+    levels.sort()
+    noise = levels[int(len(levels) * 0.9)]
+    threshold = int(max(200, min(4000, math.ceil(noise * 2.5 / 50) * 50)))
+    result.update(noise_p90=round(noise), recommended_threshold=threshold, current_threshold=cfg['threshold'])
+    say(f'  Ruido (p90): {noise:.0f} · umbral actual {cfg["threshold"]} · recomendado {threshold}')
+
+    await countdown(f'2/3 · Lee en voz alta, con normalidad:\n    «{PHRASE}»')
+    endpoint = Endpoint(threshold, cfg['silence_ms'])
+    peaks = []
+    async for f in frames(cfg, 8):
+        peaks.append(rms(f))
+        if endpoint.feed(f):
+            break
+    pcm = endpoint.result()
+    if not pcm:
+        say('  No se detectó voz. Acércate al micrófono o baja el umbral.')
+        result['phrase'] = {'detected': False}
+    else:
+        t = time.monotonic()
+        text = await engines.transcribe(pcm, cfg)
+        ms = round((time.monotonic() - t) * 1000)
+        e = wer(PHRASE, text)
+        result['phrase'] = {'detected': True, 'audio_s': round(len(pcm) / 32000, 1), 'asr_ms': ms,
+                            'wer': round(e, 3), 'name_heard': strip_name(text) is not None,
+                            'peak': round(max(peaks))}
+        say(f'  Rory entendió: «{text}»')
+        say(f'  Transcripción en {ms} ms · error de palabras {e:.0%} · nombre reconocido: '
+            f'{"sí" if strip_name(text) is not None else "no"}')
+
+    if a.wake:
+        if not wake.available():
+            say('3/3 · La activación por nombre no está instalada (bin/setup-voice).')
+        else:
+            await wake_test(cfg, result)
+    out = ROOT / 'tests/results/fase5-usuario-microfono.json'
+    runs = json.loads(out.read_text()) if out.exists() else []
+    out.write_text(json.dumps(runs + [result], indent=1, ensure_ascii=False))
+    say(f'\nGuardado (solo cifras) en {out}')
+
+
+async def wake_test(cfg, result):
+    import subprocess
+    worker = subprocess.Popen([str(engines.PIPER), str(wake.WORKER), str(engines.WAKE_MODEL),
+                               str(cfg['wake_threshold'])], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    worker.stdout.readline()
+    import os
+    os.set_blocking(worker.stdout.fileno(), False)
+
+    async def count(seconds):
+        hits = 0
+        async for f in frames(cfg, seconds):
+            worker.stdin.write(b'A' + f)
+            worker.stdin.flush()
+            try:
+                data = worker.stdout.read() or b''
+            except BlockingIOError:
+                data = b''
+            hits += data.count(b'"wake"')
+        worker.stdin.write(b'R')
+        worker.stdin.flush()
+        return hits
+
+    await countdown('3/3 · Di «Rory» 10 veces, con una pausa de un par de segundos entre cada una (30 s).')
+    hits = await count(30)
+    say(f'  Detecciones: {hits} de 10')
+    await countdown('    Ahora habla con normalidad 60 s SIN decir «Rory» (o deja la tele o música de fondo).')
+    false = await count(60)
+    say(f'  Activaciones falsas en 60 s: {false}')
+    worker.stdin.close()
+    worker.wait(5)
+    result['wake'] = {'threshold': cfg['wake_threshold'], 'said': 10, 'detected': hits, 'false_in_60s': false}
+
+
+if __name__ == '__main__':
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print()

@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Audición de voces para elegir la de Rory. Usa los mismos motores y procesos aislados que el núcleo.
+
+  voice-audition                 escucha todas las voces instaladas, una tras otra, con la misma frase
+  voice-audition --list          lista las voces (id, etiqueta, instalada)
+  voice-audition --voice ID      escucha solo esa voz (se puede repetir)
+  voice-audition --text "…"      otra frase
+  voice-audition --speed 0.9     velocidad
+  voice-audition --save DIR      además guarda WAV para volver a escucharlas
+  voice-audition --set ID        deja esa voz como la de Rory (requiere el núcleo en marcha)
+  voice-audition --reference     escucha también las muestras de referencia que no funcionan en tiempo real
+                                 en este equipo (Kokoro ef_dora, Piper daniela-high)
+"""
+import argparse
+import asyncio
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from voice import engines  # noqa: E402
+from voice.audio import VOICES, wav_bytes  # noqa: E402
+
+TEXT = ('Hola, soy Rory. Me alegra verte de nuevo. ¿Quieres que repasemos juntos lo que tenías pendiente para hoy, '
+        'o prefieres que charlemos un rato?')
+REFERENCE = ROOT.parent / 'runtime/voice-eval/samples'
+
+
+def play(pcm, rate):
+    subprocess.run(['pacat', '--raw', f'--rate={rate}', '--channels=1', '--format=s16le'], input=pcm, check=False)
+
+
+def core(cmd, **kw):
+    sock = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / 'rory-assistant/core.sock'
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(str(sock))
+        s.sendall((json.dumps({'id': 1, 'cmd': cmd, **kw}) + '\n').encode())
+        with s.makefile('rb') as f:
+            for line in f:
+                msg = json.loads(line)
+                if msg.get('id') == 1:
+                    return msg
+
+
+async def audition(names, text, speed, save):
+    synth = engines.Piper()
+    try:
+        for name in names:
+            _, _, label = VOICES[name]
+            if not engines.voice_installed(name):
+                print(f'· {name}: no instalada (bin/setup-voice)')
+                continue
+            cfg = {'voice': name, 'threads': 2, 'speed': speed}
+            t = time.monotonic()
+            pcm, rate, _ = await synth.synthesize(text, cfg)
+            dur = len(pcm) / 2 / rate
+            print(f'▶ {label}  [{name}]  · síntesis {time.monotonic() - t:.2f} s para {dur:.1f} s de audio', flush=True)
+            if save:
+                Path(save).mkdir(parents=True, exist_ok=True)
+                (Path(save) / f'{name}.wav').write_bytes(wav_bytes(pcm, rate))
+            await asyncio.to_thread(play, pcm, rate)
+            await asyncio.sleep(0.6)
+    finally:
+        await synth.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--list', action='store_true')
+    ap.add_argument('--voice', action='append', choices=list(VOICES))
+    ap.add_argument('--text', default=TEXT)
+    ap.add_argument('--speed', type=float, default=1.0)
+    ap.add_argument('--save')
+    ap.add_argument('--set', choices=list(VOICES))
+    ap.add_argument('--reference', action='store_true')
+    a = ap.parse_args()
+    if a.list:
+        for name, (engine, _, label) in VOICES.items():
+            print(f"{'✓' if engines.voice_installed(name) else '·'} {name:24s} {label}")
+        return
+    if a.set:
+        try:
+            r = core('settings.set', changes={'voice': {'voice': a.set, 'engine': 'piper'}})
+        except OSError:
+            sys.exit('El núcleo no está en marcha: bin/rory start')
+        print('Voz de Rory:', VOICES[a.set][2] if r.get('ok') else r)
+        return
+    if not 0.65 <= a.speed <= 1.6:
+        ap.error('velocidad de 0.65 a 1.6')
+    asyncio.run(audition(a.voice or list(VOICES), a.text, a.speed, a.save))
+    if a.reference:
+        for d in ('kokoro-ef_dora', 'piper-es_AR-daniela-high'):
+            wav = REFERENCE / d / '04.wav'
+            if wav.exists():
+                print(f'▶ referencia (no apta en tiempo real aquí): {d}', flush=True)
+                subprocess.run(['pw-play', str(wav)], check=False)
+                time.sleep(0.6)
+
+
+if __name__ == '__main__':
+    main()

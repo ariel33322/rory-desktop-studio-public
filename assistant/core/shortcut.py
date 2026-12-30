@@ -27,8 +27,10 @@ class Shortcut:
         self.bin = rory_bin
         self.command = command
         self.release = release
+        self.wanted = None        # lo pedido en ajustes: sobrevive a un registro fallido
         self.current = None
         self.error = None
+        self.tag = f'rory-assistant: {command}'    # identifica en Hyprland los atajos propios
 
     @staticmethod
     def normalize(keys):
@@ -40,7 +42,7 @@ class Shortcut:
         return keys
 
     def in_use(self, keys):
-        """¿Ya existe un atajo con esa combinación (que no sea el nuestro)?"""
+        """¿De quién es esa combinación? 'otro', 'propio' (p. ej. tras dos recargas seguidas) o '' si está libre."""
         mods = {'SHIFT': 1, 'CTRL': 4, 'CONTROL': 4, 'ALT': 8, 'MOD3': 32, 'SUPER': 64, 'MOD5': 128}
         parts = keys.split(' + ')
         mask = sum(mods[p] for p in parts[:-1])
@@ -48,12 +50,15 @@ class Shortcut:
         try:
             binds = json.loads(hyprctl('binds', '-j') or '[]')
         except ValueError:
-            return False
-        return any(b.get('modmask') == mask and b.get('key', '').upper() == key
-                   for b in binds)
+            return ''
+        found = [b for b in binds if b.get('modmask') == mask and b.get('key', '').upper() == key]
+        if not found:
+            return ''
+        return 'propio' if all(b.get('description') == self.tag for b in found) else 'otro'
 
     def apply(self, keys):
         self.remove()
+        self.wanted = keys or None
         self.error = None
         if not keys:
             return
@@ -66,15 +71,18 @@ class Shortcut:
             self.error = str(e)
             self.log(self.error)
             return
-        if self.in_use(keys):
+        owner = self.in_use(keys)
+        if owner == 'propio':
+            hyprctl('eval', f'hl.unbind("{keys}")')
+        elif owner:
             self.error = f'{keys} ya está asignado a otra acción; elige otra combinación'
             self.log('atajo:', self.error)
             return
         cmd = json.dumps(f'{shlex.quote(self.bin)} {self.command}', ensure_ascii=False)
-        out = hyprctl('eval', f'hl.bind("{keys}", hl.dsp.exec_cmd({cmd}))')
+        out = hyprctl('eval', f'hl.bind("{keys}", hl.dsp.exec_cmd({cmd}), {{description = "{self.tag}"}})')
         if out == 'ok' and self.release:
             up = json.dumps(f'{shlex.quote(self.bin)} {self.release}', ensure_ascii=False)
-            out = hyprctl('eval', f'hl.bind("{keys}", hl.dsp.exec_cmd({up}), {{release = true}})')
+            out = hyprctl('eval', f'hl.bind("{keys}", hl.dsp.exec_cmd({up}), {{release = true, description = "{self.tag}"}})')
             if out != 'ok':
                 hyprctl('eval', f'hl.unbind("{keys}")')
         if out.strip() == 'ok':
@@ -109,11 +117,12 @@ class Shortcut:
                         line = await reader.readline()
                         if not line:
                             break
-                        if line.startswith(b'configreloaded') and self.current:
-                            keys, self.current = self.current, None
+                        if line.startswith(b'configreloaded') and self.wanted:
+                            self.current = None
                             await asyncio.sleep(0.3)
-                            await asyncio.to_thread(self.apply, keys)
+                            await asyncio.to_thread(self.apply, self.wanted)
                 except (OSError, ConnectionError):
                     pass
                 await asyncio.sleep(10)
-        loop.create_task(run())
+        # Keep the reload listener alive while the shortcut is registered.
+        self._watch_task = loop.create_task(run())

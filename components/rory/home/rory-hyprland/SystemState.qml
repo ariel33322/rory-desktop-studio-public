@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Bluetooth
 import Quickshell.Networking
 import Quickshell.Services.Pipewire
@@ -8,7 +9,19 @@ import Quickshell.Services.UPower
 
 Scope {
     id: root
+    property bool screenRecording: false
+    Process {
+        command: ["python3", Quickshell.shellPath("scripts/crimson-control.py"), "watch-record"]
+        running: true
+        stdout: SplitParser {
+            onRead: data => root.screenRecording = data.trim() === "active"
+        }
+        onExited: root.screenRecording = false
+    }
     property var panelOwner: null
+    property var aiMonitor: null
+    property var updates: null            // Rory Update Center (servicio único; lo asigna shell.qml)
+    function openUpdates() { if (updates) updates.openRequested() }
     readonly property date now: clock.date
     readonly property var output: Pipewire.defaultAudioSink
     readonly property var input: Pipewire.defaultAudioSource

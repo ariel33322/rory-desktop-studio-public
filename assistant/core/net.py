@@ -68,6 +68,7 @@ def classify(status):
 class Stream:
     def __init__(self, method, url, headers=None, body=None, timeout=30, unix=None, error_detail=None):
         self.cancelled = False
+        self.closed = threading.Event()
         self._lock = threading.Lock()
         u = urlsplit(url)
         decoded = unquote(url)
@@ -153,6 +154,7 @@ class Stream:
         self.close()
 
     def close(self):
+        self.closed.set()
         with self._lock:
             try:
                 sock = getattr(self, '_sock', None) or self.conn.sock

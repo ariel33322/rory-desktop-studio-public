@@ -12,6 +12,9 @@ La entrada de voz pasa de PipeWire a un detector ligero y al reconocedor local. 
 
 | Uso | Dependencias |
 |---|---|
+| Thermal Control | PySide6, `jq`, `flock`, `notify-send` y `power-profiles-daemon`. |
+| Voice Studio | PySide6, FFmpeg con Rubber Band, Assistant y `rory-setup-dora` (x86_64). |
+| Documentos, imágenes y música en Assistant | Pillow, websockets, Poppler, Tesseract, FFmpeg, ripgrep, `yt-dlp`, `mpv`, `grim` y `playerctl`. |
 | Studio | Hyprland, Quickshell, Qt 6 Declarative/SVG, Python y `busctl`. La integración Lua se probó originalmente en Hyprland 0.57. |
 | Crimson Noir | Los anteriores, utilidades XDG y complementos Qt cuando se usan las funciones correspondientes. |
 | Assistant / Avatar | Python 3.12+, PyGObject, Pycairo, GTK 3, GtkLayerShell 0.1, WebKitGTK 4.1, Soup 3, sesión Wayland con layer-shell. |
@@ -32,6 +35,23 @@ Sin `--atajos` ni `--inicio-automatico`, el instalador deja intacto `hyprland.lu
 Abre Studio en la barra y sus editores de tema, reloj, barras y decoraciones. Los ajustes y perfiles persisten localmente. Los paneles de audio, red, brillo y energía dependen de las herramientas instaladas. El visualizador usa CAVA y PipeWire. Ajusta sus capas y partículas desde Studio; reduce animaciones si el compositor está saturado.
 
 Crimson Noir se abre aparte con `qs -n -d -p "$HOME/crimson-noir/shell.qml"`. Abre el teléfono con `qs ipc -p "$HOME/crimson-noir/shell.qml" call crimsonNoir open`. Studio permite editar la vista, las animaciones, el tema, los fondos de inicio y bloqueo y las decoraciones compartidas. El monitor muestra procesos y uso del sistema con lectura local. Mantén desactivada su superposición si no la necesitas. El módulo de ejemplos de Hyprland, Infinite Desktop y Skwd son opcionales. Para Skwd se requieren paquetes fijados por su procedencia y una importación explícita.
+
+| Atajo | Acción |
+|---|---|
+| Super+M | Modos: normal, juego, estudio, cine y noche |
+| Super+V | Historial del portapapeles |
+| Alt+Tab | Selector de ventanas con miniaturas |
+| Super+O | Mostrar u ocultar Thermal Control |
+
+Se añaden con `--atajos`. En modo juego se ejecuta `~/.config/rory-hyprland/modo-juego.sh` si lo creas.
+
+## Rory Thermal Control
+
+Ábrelo con `rory-thermal`. Muestra temperaturas, consumo, límites activos, ventiladores e historial, y avisa cuando algo se calienta demasiado. Lo que tu equipo no informe aparece como «—». Ajusta los avisos en Configuración: los valores iniciales son de un Ryzen 7 4800H y una RX 5600M. La ventilación automática está apagada al instalar y solo pide perfiles a `power-profiles-daemon`. Las curvas son borradores y no se aplican.
+
+## Rory Voice Studio
+
+Ejecuta `rory-setup-dora` una vez y abre `rory-voice-studio`. Elige idioma, voz y estilo, compara A y B y guarda perfiles. **Aplicar a Rory** pide confirmación y **Ajustes → Restaurar respaldo** deshace el cambio. Todo se sintetiza sin red.
 
 ## Avatares y fondos
 
@@ -58,7 +78,7 @@ La síntesis local funciona después de descargar sus activos. El modo automáti
 
 ## Seguridad y privacidad
 
-Los sockets locales tienen acceso restringido al usuario. El motor IA local y los trabajadores de inferencia local se aíslan de la red. Las claves se guardan en Secret Service cuando está disponible o en un archivo privado. Micrófono y síntesis se controlan por separado. ElevenLabs recibe las frases sintetizadas. Gemini recibe texto y contexto de conversación al seleccionarlo. Rory no ejecuta instrucciones del modelo como órdenes del sistema. Las funciones de escritorio que invocan programas responden a controles del usuario.
+Los sockets locales tienen acceso restringido al usuario. El motor IA local y los trabajadores de inferencia local se aíslan de la red. Las claves se guardan en Secret Service cuando está disponible o en un archivo privado. Micrófono y síntesis se controlan por separado. ElevenLabs recibe las frases sintetizadas. Gemini recibe texto y contexto de conversación al seleccionarlo. Rory no ejecuta instrucciones del modelo como órdenes del sistema. Las acciones del escritorio pertenecen a una lista cerrada (abrir, cerrar, música, volumen, brillo, modos) y se pueden desactivar en Ajustes.
 
 Evita compartir perfiles, registros, datos SQLite, fondos, claves, identificadores de voz y capturas con datos privados. Usa datos sintéticos para incidencias.
 

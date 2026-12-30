@@ -130,8 +130,8 @@ Column {
                     anchors.topMargin:5
                     anchors.left:parent.left
                     anchors.right:parent.right
-                    text:quickTile.key==="record" ? "Grabar" : quickTile.text
-                    color:controls.tone("#f7e4ee",Theme.text)
+                    text:quickTile.text
+                    color:quickTile.recording ? "#ff6b78" : controls.tone("#f7e4ee",Theme.text)
                     textFormat:Text.PlainText
                     horizontalAlignment:Text.AlignHCenter
                     wrapMode:Text.Wrap
@@ -154,7 +154,7 @@ Column {
                     airplane:["✈︎","Modo avión",controls.deviceStatus.airplane,"No hay radios rfkill accesibles",controls.deviceStatus.airplaneOn],
                     dnd:["♟","No molestar",controls.deviceStatus.canDnd,"No se detectó Dunst o SwayNC",controls.deviceStatus.dnd],
                     power:["ϟ","Ahorro",controls.deviceStatus.power,"El gestor de perfiles no está disponible",PowerProfiles.profile===PowerProfile.PowerSaver],
-                    record:["⏺",["active","starting"].includes(controls.deviceStatus.recordState) ? "Detener" : "Grabar",controls.deviceStatus.record && !controls.backend.recordingRequested,"Grabador no disponible o esperando respuesta",["active","starting"].includes(controls.deviceStatus.recordState)],
+                    record:["⏺",({starting:"Iniciando…",active:"Grabando",stopping:"Deteniendo…"})[controls.backend.recordPhase] ?? "Grabar",controls.deviceStatus.record && !controls.backend.recordingRequested,"Grabador no disponible o esperando respuesta",controls.backend.recordPhase!=="idle"],
                     night:["☾","Noche",false,"No se detectó un mecanismo de color nocturno integrado",false],
                     capture:["⌗","Captura",controls.deviceStatus.capture,"No se encontró el script de capturas",false],
                     settings:["⚙","Configuración",controls.deviceStatus.settings,"No se encontró System Settings",false],
@@ -164,12 +164,15 @@ Column {
                 config:controls.config
                 uiScale:controls.uiScale
                 compact:true
+                recording:key==="record" && controls.backend.recordPhase==="active"
+                pulse:recording && controls.mediaVisible && controls.config.duration>0
                 sakuraKey:key
                 iconKind:({flash:"flash",dnd:"bell",record:"record",capture:"capture"})[key] ?? ""
                 symbol:info[0];text:info[1];enabled:!!info[2];selected:!!info[4]
                 detail:key==="power" && controls.legacyAvailable
                     ? (enabled ? "" : info[3]+" · ")+"Clic derecho: detalles de batería"
-                    : !enabled ? info[3] : key==="dnd" ? "Clic derecho para mostrar notificaciones" : text
+                    : !enabled ? info[3] : key==="dnd" ? "Clic derecho para mostrar notificaciones"
+                    : recording ? "Grabando la pantalla. Pulsa para detener" : text
                 onClicked:controls.execute(key)
                 TapHandler {
                     enabled:quickTile.key==="dnd" && !!controls.deviceStatus.canDnd

@@ -37,6 +37,12 @@ def proc_mem(pid):
     return out
 
 
+def projector(model):
+    path = paths.MODELS_DIR / 'Qwen3.5-4B.mmproj'
+    if model == 'Qwen3.5-4B-Q4_K_M.gguf' and path.is_file() and path.stat().st_size == 672423616:
+        return path
+
+
 class LlamaEngine:
     def __init__(self, settings, log):
         self.settings = settings
@@ -103,6 +109,8 @@ class LlamaEngine:
                 '--host', str(self.sock), '--no-webui', '-c', str(ctx), '-t', str(threads), '-tb', str(threads),
                 '-np', '1', '--ctx-checkpoints', '6', '--checkpoint-min-step', '64', '--reasoning', 'off', '--jinja', '--prio', '-1', '--poll', '0',
                 '--cache-ram', '0', '--slot-save-path', str(self.cache_dir())]
+        if projection := projector(model):
+            args += ['--mmproj', str(projection), '--image-max-tokens', '512']
         if gpu:
             args += ['-dev', 'Vulkan' + device.split(':')[1]] + ([] if ngl < 0 else ['-ngl', str(ngl)])
         else:
@@ -239,6 +247,29 @@ class LlamaEngine:
             self.busy(False)
         self.primed = True
         self.log(f'prefijo {how} en {round((time.monotonic() - t0) * 1000)} ms')
+
+    PARKED = 'charla.bin'
+
+    def park(self):
+        """Guarda lo que el motor ya procesó de la conversación antes de usarlo para otra cosa. ¿Hay algo que reponer?"""
+        if not self.primed:
+            return False
+        try:
+            self._post('/slots/0?action=save', {'filename': self.PARKED}, 30)
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.log('no se pudo apartar la conversación:', e)
+            return False
+
+    def unpark(self, kept):
+        self.primed = False
+        if kept:
+            try:
+                self._post('/slots/0?action=restore', {'filename': self.PARKED}, 30)
+                self.primed = True
+            except Exception as e:  # noqa: BLE001  (se reprocesa: solo cuesta tiempo)
+                self.log('no se pudo reponer la conversación:', e)
+        (self.cache_dir() / self.PARKED).unlink(missing_ok=True)
 
     def unload(self, reason='manual'):
         with self.lock:

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Voz Kokoro (Dora) para Rory y Rory Voice Studio. Paso explícito, con Internet y sin sudo. Solo Linux x86_64. Unos 700 MB.
+set -Eeuo pipefail
+umask 077
+[[ $EUID != 0 ]] || { echo 'Ejecútalo con tu usuario normal, sin sudo.'; exit 1; }
+[[ $(uname -m) == x86_64 ]] || { echo 'La voz Kokoro solo está preparada para x86_64.'; exit 1; }
+aqui=$(cd -- "$(dirname -- "$0")" && pwd)
+raiz=$(cd -- "$aqui/../.." && pwd)
+lock=$raiz/runtime/dora-requirements.txt
+base=$raiz/runtime/voice/kokoro
+[[ -f $lock ]] || { echo "Falta $lock"; exit 1; }
+mkdir -p "$base"/{models,voices,downloads}
+cd "$base"
+export PYTHONDONTWRITEBYTECODE=1 PIP_CONFIG_FILE=/dev/null
+unset PYTHONHOME PYTHONPATH
+suma() { printf '%s  %s\n' "$1" "$2" | sha256sum --status -c - 2>/dev/null; }
+# baja URL DESTINO SHA256: conserva lo que ya está bien y nunca deja un archivo sin comprobar.
+baja() {
+    [[ -f $2 ]] && suma "$3" "$2" && return
+    curl -q -fL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 10 --max-time 1800 -o "$2.part" "$1"
+    suma "$3" "$2.part" || { rm -f -- "$2.part"; echo "SHA-256 incorrecto: $1"; exit 1; }
+    mv -- "$2.part" "$2"
+}
+if [[ ! -x python/bin/python3.13 ]]; then
+    # Python 3.13 independiente: las ruedas fijadas son para esa versión. GitHub publica la suma de cada archivo.
+    curl -q -fsSL --proto '=https' --retry 2 -o downloads/python.json https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest
+    read -r url digest < <(python3 -I - downloads/python.json <<'PY'
+import json, re, sys
+a, = [x for x in json.load(open(sys.argv[1]))['assets']
+      if re.fullmatch(r'cpython-3\.13\.\d+\+\d+-x86_64-unknown-linux-gnu-install_only\.tar\.gz', x['name'])]
+url, digest = a['browser_download_url'], a.get('digest') or ''
+if not url.startswith('https://github.com/astral-sh/python-build-standalone/releases/download/') or not re.fullmatch('sha256:[a-f0-9]{64}', digest):
+    raise SystemExit('Origen o suma de Python sin confirmar')
+print(url, digest[7:])
+PY
+    ) || { echo 'No se encontró un Python 3.13 comprobable.'; exit 1; }
+    baja "$url" downloads/python.tar.gz "$digest"
+    rm -rf -- python.tmp
+    mkdir python.tmp
+    tar -xzf downloads/python.tar.gz -C python.tmp --strip-components=1 --no-same-owner
+    rm -rf -- python
+    mv python.tmp python
+fi
+[[ -x venv/bin/python ]] || python/bin/python3.13 -IB -m venv venv
+venv/bin/python -IB -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple \
+    --only-binary=:all: --no-deps --require-hashes -r "$lock"
+modelos=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
+baja "$modelos/voices-v1.0.bin" voices/voices-v1.0.bin bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
+listo=36d7a54bdd2176b0d308fa97e5f2e4c84218959ce48cb840d9603ff3464c4aad
+if ! suma $listo models/kokoro-v1.0.cpu-u8.onnx; then
+    baja "$modelos/kokoro-v1.0.int8.onnx" models/kokoro-v1.0.int8.onnx ae315a79b623f244700e4afb9246c46a26066782e049ba174bf3ba433970ee9c
+    rm -rf -- downloads/onnx
+    venv/bin/python -IB -m pip --isolated --disable-pip-version-check download --index-url https://pypi.org/simple \
+        --only-binary=:all: --no-deps --require-hashes -d downloads/onnx -r /dev/stdin <<<'onnx==1.23.2 --hash=sha256:7abf381d278f31ac62487fddedc9dd42da842dce94d5d43536836ee3efdf4a2b'
+    rm -f -- models/u8.part
+    venv/bin/python -IB "$aqui/../voice/dora_convert.py" downloads/onnx/onnx-1.23.2-*.whl models/kokoro-v1.0.int8.onnx models/u8.part
+    suma $listo models/u8.part || { rm -f -- models/u8.part; echo 'La conversión del modelo no dio el resultado esperado.'; exit 1; }
+    mv -- models/u8.part models/kokoro-v1.0.cpu-u8.onnx
+fi
+rm -rf -- downloads models/kokoro-v1.0.int8.onnx
+echo 'Voz Kokoro lista. Ábrela con rory-voice-studio o elígela en los ajustes de Rory.'

@@ -6,14 +6,15 @@
 
 ## Instalar
 
-Tras publicarse v0.1.0 Alpha, clona el repositorio y selecciona los componentes. El instalador muestra el plan antes de aplicarlo.
+Clona el repositorio y selecciona los componentes. El instalador muestra el plan antes de aplicarlo.
 
 ```sh
 git clone https://github.com/ariel33322/rory-desktop-studio-public.git
 cd rory-desktop-studio-public
-git checkout v0.1.0-alpha
 python3 install.py personalizada --componentes rory crimson-noir assistant
 ```
+
+Añade `thermal` para Rory Thermal Control y `voice` para Rory Voice Studio. Ambos usan PySide6.
 
 Para solo Studio, usa `--componentes rory crimson-noir`. Para solo Assistant, usa `--componentes assistant`.
 El instalador se ejecuta como usuario normal. Agregar atajos e inicio en la configuración de Hyprland requiere los indicadores explícitos correspondientes.
@@ -36,7 +37,7 @@ El primer comando es para Studio. Los otros dos abren Assistant. Puedes importar
 "$HOME/.local/bin/rory-setup-voice"
 ```
 
-La primera descarga el motor CPU y un GGUF con SHA-256 fijado. El tercer comando es opcional y descarga los motores de voz locales. En **Ajustes → Voz**, activa el interruptor de micrófono si quieres hablar y el botón **Voz** si quieres oír respuestas. Selecciona **Solo local** para sintetizar sin red, o **Silencioso** para responder por escrito. De fábrica el micrófono y la voz están apagados.
+La primera descarga el motor CPU y un GGUF con SHA-256 fijado. El tercer comando es opcional y descarga los motores de voz locales. `rory-setup-dora` añade la voz Kokoro, necesaria para Rory Voice Studio. En **Ajustes → Voz**, activa el interruptor de micrófono si quieres hablar y el botón **Voz** si quieres oír respuestas. Selecciona **Solo local** para sintetizar sin red, o **Silencioso** para responder por escrito. De fábrica el micrófono y la voz están apagados.
 
 - **Gemini.** Pega tu propia clave en **Ajustes → IA**, pulsa **Consultar modelos en Google** y elige un modelo. Usa **Automático** para habilitar el respaldo local. [Guía Gemini](GEMINI.md).
 - **ElevenLabs.** Guarda una clave restringida y el ID de tu voz en **Ajustes → Voz → Proveedor de voz**. Elige un modelo disponible y fija límites. Consulta el saldo antes de pulsar **Probar**. [Guía ElevenLabs](ELEVENLABS.md).

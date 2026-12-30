@@ -17,11 +17,19 @@ An unofficial fan project for Linux. Customize your Hyprland desktop and talk to
 - **[Quick guide: install, configure and enjoy.](docs/en/QUICKSTART.md)**
 - **[Full documentation: get to know Rory.](docs/en/MANUAL.md)**
 
+| Componente | Qué es | What it is |
+|---|---|---|
+| `rory`, `crimson-noir` | Escritorio, barras, reloj, fondos y teléfono | Desktop shell, bars, clock, wallpapers and phone |
+| `assistant` | Rory: chat, voz, memoria y acciones | Rory: chat, voice, memory and desktop actions |
+| `thermal` | Rory Thermal Control: temperaturas, consumo y avisos | Temperatures, power and alerts |
+| `voice` | Rory Voice Studio: editor de voces Kokoro | Kokoro voice editor |
+| `base`, `infinite-desktop`, `skwd-wall` | Integraciones opcionales de Hyprland | Optional Hyprland integrations |
+
 | | Español | English |
 |---|---|---|
 | Google Gemini | [Configurar](docs/es/GEMINI.md) | [Set up](docs/en/GEMINI.md) |
 | ElevenLabs | [Configurar](docs/es/ELEVENLABS.md) | [Set up](docs/en/ELEVENLABS.md) |
-| Lanzamiento / release | [Notas de v0.1.0 Alpha](docs/RELEASE-v0.1.0-alpha.md) | [Release notes](docs/RELEASE-v0.1.0-alpha.md#english) |
+| Lanzamiento / release | [Notas de v0.2.0 Alpha](docs/RELEASE-v0.2.0-alpha.md) | [Release notes](docs/RELEASE-v0.2.0-alpha.md#english) |
 
 Los modelos 3D, fondos personales y pesos de IA se obtienen por separado. Cada usuario aporta sus claves y su voz de ElevenLabs. Consulta [licencias y créditos](LICENCIAS.md), [cambios](CHANGELOG.md) y [contribuciones](CONTRIBUTING.md).
 

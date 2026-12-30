@@ -30,6 +30,13 @@ PROTOCOL = ('Al terminar cada respuesta añade, en una línea aparte, una etique
             'gesto: exactamente una de estas palabras: ninguno, asentir, negar, reir, saludar, despedirse '
             '(casi siempre ninguno; saludar solo si el usuario saluda, despedirse solo si se despide). '
             'intensidad: de 0 a 1. La etiqueta no se muestra al usuario.')
+# Solo con cerebro en la nube: pide a sus manos (core/hands.py) lo que las reglas no entendieron, en la misma respuesta.
+PROTOCOL_HANDS = (' Tus manos: cuando el usuario te pida algo en la computadora, lo sugiera o acepte lo que propusiste, añade a la etiqueta "hacer" con 1 a 3 '
+                  'órdenes "acción: valor". Acciones: abrir (programa o sitio conocido), cerrar (programa), ir (a una ventana), buscar (en la web), imagenes (buscar imágenes o memes), '
+                  'youtube (abre ese video o canción a la vista), musica (suena sin ventana), pausa, seguir, siguiente, anterior, callar, volumen (0 a 100), brillo (0 a 100), ventanas, sonando. '
+                  'Si te deja elegir, elige tú algo concreto. Ejemplo: "¿qué tal si pones una canción en YouTube?" → A ver si esta te gusta.\n'
+                  '<rory>{"emocion":"alegria","intensidad":0.5,"gesto":"ninguno","hacer":["youtube: Caifanes Afuera"]}</rory>\n'
+                  'Sin "hacer" no pasa nada en la computadora. Tus manos escriben después el resultado real: no lo anuncies tú ("abierto", "listo", "cerrado"), solo di que vas a hacerlo.')
 PROTOCOL_MEMORY = (' Si el usuario comparte un dato personal duradero (gustos, proyectos, cómo quiere que le llames), '
                    'añade a la etiqueta "recordar":"dato breve en tercera persona".')
 
@@ -129,7 +136,9 @@ def parse_tag(raw):
         r = ' '.join(str(r).split())
         if 8 <= len(r) <= 200:
             mems.append(r)
-    return {'emocion': emo if emo in EMOTIONS else 'neutral', 'intensidad': max(0.0, min(1.0, inten)),
+    todo = data.get('hacer') or []
+    todo = [' '.join(str(x).split())[:120] for x in ([todo] if isinstance(todo, str) else todo if isinstance(todo, list) else [])][:3]
+    return {'hacer': [x for x in todo if x], 'emocion': emo if emo in EMOTIONS else 'neutral', 'intensidad': max(0.0, min(1.0, inten)),
             'gesto': ges if ges in GESTURES else 'ninguno', 'recordar': mems, 'valid': valid,
             'gesto_descartado': ges not in GESTURES}
 
@@ -325,6 +334,8 @@ class Director:
         if emo in EMO_FACE:
             name, lo, hi = EMO_FACE[emo]
             await self.face(name, lo + (hi - lo) * inten, 3.5 + 3.0 * inten)
+        # fase 6: la emoción también tiñe la vida autónoma del avatar durante unos minutos (el host la ignora si no la tiene)
+        await self.send('mood', emotion=emo, intensity=round(float(inten), 2))
         self._cancel('_idle_task')
         self._idle_task = asyncio.ensure_future(self._back_to_idle(7.0, send=False))
 

@@ -33,7 +33,7 @@ ColumnLayout {
    VisualizerSlider {objectName:"silenceFade";Layout.fillWidth:true;controller:panel.controller;label:"Duración del desvanecimiento";explanation:"";from:50;to:2000;step:50;suffix:" ms";value:panel.settings.visualizerSilenceFade;onValueEdited:v=>panel.controller.setValue("visualizerSilenceFade",v)}
   }
  }
- Label {Layout.fillWidth:true;text:"El número de barras se ajusta en Composición, encima de la lista de capas.";color:panel.ui.legacy ? "#bea8b3" : panel.ui.faint;font.pixelSize:11;wrapMode:Text.WordWrap}
+ Label {Layout.fillWidth:true;text:"El número de barras (o puntos de la onda) se ajusta de forma independiente dentro de cada capa en Composición.";color:panel.ui.legacy ? "#bea8b3" : panel.ui.faint;font.pixelSize:11;wrapMode:Text.WordWrap}
 
  StudioSection {objectName:"audioCompatibilitySection";title:"Compatibilidad de efectos anteriores";expanded:false;advanced:true;symbol:"info";summary:"Identificadores de efectos de versiones antiguas"
   StudioCombo {

@@ -46,4 +46,47 @@ StudioSection {
             onValueEdited: value => editor.options[modelData[0]] = value
         }
     }
+
+    // ── Apartado de Rory Assistant (opcional; sin el asistente solo muestra su cabecera) ──
+    readonly property var rory: studio.roryAssistantOptions
+    Label {
+        Layout.fillWidth: true
+        Layout.topMargin: 10
+        text: "Apartado de Rory"
+        font.bold: true
+        color: S.of(palette).legacy ? "#f1dbe5" : S.of(palette).text
+    }
+    Repeater {
+        model: [["show","Mostrar el apartado de Rory"],["popups","Notificaciones emergentes"],["sound","Sonido de respaldo (el tono y el volumen se ajustan en el chat de Rory → Ventana)"],
+                ["showContent","Mostrar el contenido de los mensajes"],["showEmotion","Mostrar el estado emocional"],
+                ["animate","Animaciones emocionales"]]
+        delegate: StudioToggle {
+            required property var modelData
+            objectName: "roryAssistant_" + modelData[0]
+            text: modelData[1]
+            checked: editor.rory[modelData[0]]
+            onToggled: editor.rory[modelData[0]] = checked
+        }
+    }
+    Repeater {
+        model: [["animIntensity","Intensidad de las animaciones",0,1.5,2],["animSpeed","Velocidad de las animaciones",0.5,2,2],
+                ["popupSeconds","Duración de las emergentes (s)",2,30,0]]
+        delegate: VisualizerSlider {
+            required property var modelData
+            Layout.fillWidth: true
+            controller: editor.studio.roryCrimsonInputs
+            label: modelData[1]; explanation: ""
+            from: modelData[2]; to: modelData[3]
+            decimals: modelData[4]
+            value: editor.rory[modelData[0]]
+            onValueEdited: value => editor.rory[modelData[0]] = value
+        }
+    }
+    Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: "Rory Assistant es un proyecto aparte: el escritorio solo lee su estado por un socket local. Las emergentes y el sonido respetan No molestar y la pantalla completa; nunca abren el chat ni toman el foco."
+        color: S.of(palette).legacy ? "#dbc1cf" : S.of(palette).muted
+    }
+    StudioResetRow { text: "Restaurar los valores del apartado de Rory"; onConfirmed: editor.rory.restoreDefaults() }
 }

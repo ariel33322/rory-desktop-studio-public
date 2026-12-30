@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Arranque de Rory Assistant al iniciar Hyprland (lo llama ~/.config/hypr/hyprland.lua en hyprland.start).
+# Solo el núcleo: atajo SUPER+C activo, sin avatar, sin chat, sin micrófono, sin escucha por nombre y sin
+# precargar el modelo local. Si queda un núcleo de una sesión anterior de Hyprland (otra firma), lo reinicia
+# para que el atajo se registre en la sesión actual.
+set -u
+DIR="$(cd "$(dirname "$0")" && pwd)"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/rory-assistant"
+mkdir -p "$STATE"
+exec >>"$STATE/autostart.log" 2>&1
+exec 9>"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/rory-session.lock"
+flock -n 9 || { echo "$(date '+%F %T') otro arranque en curso; nada que hacer"; exit 0; }
+echo "$(date '+%F %T') arranque de sesión (Hyprland ${HYPRLAND_INSTANCE_SIGNATURE:-?})"
+pid=$("$DIR/rory" status 2>/dev/null | python3 -c 'import json,sys
+try: print(json.load(sys.stdin)["result"]["pid"])
+except Exception: pass')
+if [[ -n "$pid" ]]; then
+  sig=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p')
+  if [[ "$sig" == "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    echo "núcleo ya en marcha en esta sesión (pid $pid)"; exit 0
+  fi
+  echo "núcleo de otra sesión (pid $pid); se reinicia"
+  "$DIR/rory" stop
+fi
+# Las claves (Gemini, ElevenLabs) están en KWallet. El núcleo elige el almacén de claves la primera vez que lo usa:
+# se espera (máx. 15 s) a que ksecretd publique org.freedesktop.secrets tras pam_kwallet_init (hyprland.lua).
+for _ in $(seq 30); do
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.NameHasOwner org.freedesktop.secrets 2>/dev/null | grep -q true && break
+  sleep 0.5
+done
+gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.NameHasOwner org.freedesktop.secrets 2>/dev/null | grep -q true \
+  && echo "llavero disponible" || echo "llavero no disponible tras 15 s; se usará el archivo de claves"
+"$DIR/rory" start --no-avatar

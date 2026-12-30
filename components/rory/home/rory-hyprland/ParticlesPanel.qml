@@ -1,12 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 ColumnLayout {
  id: panel
  required property var controller
  required property var layerData
- readonly property var modes:["sparks","dust","orbit"]
  LayerParamsPanel {
   controller:panel.controller;layerData:panel.layerData;kind:"particles"
   specs:[{key:"maximum",label:"Máximo",from:8,to:192,decimals:0},

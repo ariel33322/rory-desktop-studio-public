@@ -11,7 +11,7 @@ import threading
 
 from . import paths
 
-PROVIDERS = ('gemini', 'openai', 'anthropic', 'ollama-remote', 'openai-compatible', 'elevenlabs')
+PROVIDERS = ('gemini', 'openai', 'anthropic', 'ollama-remote', 'openai-compatible', 'elevenlabs', 'tavily')
 _lock = threading.Lock()
 _cache = {}
 _backend = None

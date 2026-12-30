@@ -16,7 +16,11 @@ ColumnLayout {
  property real zoom:1
  property bool conversionPending:false
  readonly property var pathSettings:Geometry.resolve(settings,layerData.geometry)
- property bool degrees:pathSettings.visualizerGeometry==="circle" || pathSettings.visualizerGeometry==="ellipse"
+ // Angles only make sense on closed round figures; open lines and edges use percentages.
+ readonly property bool roundPath:!Layers.followsLine(settings,layerData) && (pathSettings.visualizerGeometry==="circle" || pathSettings.visualizerGeometry==="ellipse")
+ property bool degreesChosen:true
+ readonly property bool degrees:roundPath && degreesChosen
+ readonly property int barCount:preview.count
  readonly property real units:degrees ? 360 : 100
  readonly property string suffix:degrees ? "°" : "%"
  readonly property string contextId:layerData.id
@@ -40,23 +44,23 @@ ColumnLayout {
   if(activeInterval>=0 && activeInterval<cuts.intervals.length){const next=Layers.copy(cuts);next.intervals[activeInterval].start=selectionStart;next.intervals[activeInterval].length=selectionLength;controller.setCuts(layerData.id,next)}
  }
  function apply(shown){forceActiveFocus();controller.cutRange(layerData.id,selectionStart,selectionLength,shown);activeInterval=cuts.intervals.length-1}
- function selectBar(index,extend){forceActiveFocus();activeInterval=-1;if(extend){const first=Math.round(selectionStart*settings.visualizerBarCount);setRange(Math.min(first,index)/settings.visualizerBarCount,(Math.abs(first-index)+1)/settings.visualizerBarCount)}else setRange(index/settings.visualizerBarCount,1/settings.visualizerBarCount)}
- function toggleBar(index){controller.cutRange(layerData.id,index/settings.visualizerBarCount,1/settings.visualizerBarCount,!Cuts.visibleAt(cuts,index/settings.visualizerBarCount));activeInterval=-1}
+ function selectBar(index,extend){forceActiveFocus();activeInterval=-1;if(extend){const first=Math.round(selectionStart*barCount);setRange(Math.min(first,index)/barCount,(Math.abs(first-index)+1)/barCount)}else setRange(index/barCount,1/barCount)}
+ function toggleBar(index){controller.cutRange(layerData.id,index/barCount,1/barCount,!Cuts.visibleAt(cuts,index/barCount));activeInterval=-1}
  onCutsChanged:{
   if(activeInterval>=cuts.intervals.length)activeInterval=-1
   if(activeInterval>=0){selectionStart=cuts.intervals[activeInterval].start;selectionLength=cuts.intervals[activeInterval].length}
  }
  Label {Layout.fillWidth:true;text:"Tramos y recortes · "+panel.layerData.name;color:"#c78598";font.pixelSize:16;wrapMode:Text.WordWrap}
  Label {Layout.fillWidth:true;text:"Selecciona una barra; Shift amplía el rango. Clic derecho oculta/restaura. Arrastra I/F para ajustar extremos. Botón central desplaza el zoom. Los intervalos más recientes prevalecen.";color:"#b7a6b0";wrapMode:Text.WordWrap;font.pixelSize:11}
- StudioToggle {text:"Unidades angulares (0° = inicio del recorrido)";visible:panel.pathSettings.visualizerGeometry==="circle" || panel.pathSettings.visualizerGeometry==="ellipse";checked:panel.degrees;onToggled:panel.degrees=checked}
- CutPreview {id:preview;Layout.fillWidth:true;settings:panel.pathSettings;layerData:panel.layerData;controller:panel.controller;activeInterval:panel.activeInterval;selectionStart:panel.selectionStart;selectionLength:panel.selectionLength;zoom:panel.zoom
+ StudioToggle {text:"Unidades angulares (0° = inicio del recorrido)";visible:panel.roundPath;checked:panel.degrees;onToggled:panel.degreesChosen=checked}
+ CutPreview {id:preview;Layout.fillWidth:true;settings:panel.pathSettings;sourceSettings:panel.settings;layerData:panel.layerData;controller:panel.controller;activeInterval:panel.activeInterval;selectionStart:panel.selectionStart;selectionLength:panel.selectionLength;zoom:panel.zoom
   onIntervalChosen:index=>panel.selectInterval(index)
   onRangeEdited:(start,length)=>panel.setRange(start,length)
   onBarSelected:(index,extend)=>panel.selectBar(index,extend)
   onBarToggled:index=>panel.toggleBar(index)
  }
  Label {Layout.fillWidth:true;color:"#b7a6b0";font.pixelSize:11;wrapMode:Text.WordWrap;text:"Carmesí: visible · gris: oculto · blanco: selección. La vista es esquemática; el audio sigue en el escritorio."}
- Label {Layout.fillWidth:true;color:"#dec2cc";wrapMode:Text.WordWrap;text:"Barras "+(Math.floor(panel.selectionStart*panel.settings.visualizerBarCount)+1)+" → "+(Math.floor(Cuts.wrap(panel.selectionStart+panel.selectionLength)*panel.settings.visualizerBarCount)+1)+" · "+panel.settings.visualizerBarCount+" muestras. Los extremos ajustan el intervalo seleccionado; una selección nueva requiere Ocultar/Restaurar."}
+ Label {Layout.fillWidth:true;color:"#dec2cc";wrapMode:Text.WordWrap;text:"Barras "+(Math.floor(panel.selectionStart*panel.barCount)+1)+" → "+(Math.floor(Cuts.wrap(panel.selectionStart+Math.max(0,panel.selectionLength-1e-9))*panel.barCount)+1)+" · "+panel.barCount+" muestras. Los extremos ajustan el intervalo seleccionado; una selección nueva requiere Ocultar/Restaurar."}
  GridLayout {Layout.fillWidth:true;columns:width<560 ? 1 : 2;columnSpacing:12
   VisualizerSlider {objectName:"cutStart";Layout.fillWidth:true;controller:panel.controller;label:"Inicio";explanation:"";from:0;to:panel.units;decimals:2;value:panel.selectionStart*panel.units;suffix:panel.suffix;onValueEdited:v=>panel.setRange(v/panel.units,panel.selectionLength)}
   VisualizerSlider {objectName:"cutEnd";Layout.fillWidth:true;controller:panel.controller;label:"Fin";explanation:"El tramo puede cruzar el origen.";from:0;to:panel.units;decimals:2;value:(panel.selectionStart+panel.selectionLength<=1+1e-9 ? Math.min(1,panel.selectionStart+panel.selectionLength) : Cuts.wrap(panel.selectionStart+panel.selectionLength))*panel.units;suffix:panel.suffix;onValueEdited:v=>panel.setRange(panel.selectionStart,v/panel.units-panel.selectionStart>=1-1e-9 ? 1 : Cuts.wrap(v/panel.units-panel.selectionStart))}

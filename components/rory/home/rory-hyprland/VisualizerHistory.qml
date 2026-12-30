@@ -5,6 +5,9 @@ import "PathCuts.js" as Cuts
 import "Representation.js" as Representation
 import "LayerGeometry.js" as LayerGeometry
 import "IndependentCurve.js" as Curve
+import "BarAppearance.js" as Appearance
+import "BarTilt.js" as Tilt
+import "VisualizerLooks.js" as Looks
 import "audio-layers" as LegacyLayers
 import "audio-particles" as LegacyParticles
 import "visualizer-layers" as V2
@@ -63,6 +66,8 @@ QtObject {
   return settings[key]
  }
  function snapshot() {const result={};for(const key of editableKeys)result[key]=readValue(key);return result}
+ // Capa seleccionada (panel de capas y edición sobre el escritorio comparten la misma).
+ property string selectedLayerId:"main"
  function beginTransaction() {
   if(transactionOpen || restoring)return
   const next=undoStack.slice();next.push(snapshot());if(next.length>60)next.shift()
@@ -112,6 +117,13 @@ QtObject {
   const doc=Layers.copy(document),layer=Layers.findV2(doc,id)
   if(!layer || layer.common[key]===value)return
   layer.common[key]=value;setDocument(doc)
+ }
+ // Number of bars (or wave points) of one layer, for the current mode only.
+ function editLayerCount(id,value) {
+  if(restoring || !document || !Number.isFinite(value))return
+  const doc=Layers.copy(document),layer=Layers.findV2(doc,id),count=Math.max(24,Math.min(384,Math.round(value)))
+  if(!layer || Geometry.effectiveCount(settings,layer)===count)return
+  layer.counts=Object.assign({},layer.counts,{[Geometry.countMode(settings)]:count});setDocument(doc)
  }
  function editParam(id,type,key,value) {
   if(restoring || !document)return
@@ -169,6 +181,34 @@ QtObject {
   const layer=Layers.findV2(document,id)
   if(layer)try{setCuts(id,Cuts.append(layer.cuts,start,length,shown))}catch(e){error=String(e)}
  }
+ // Advanced bar appearance. span<0 edits the layer's look (created from the defaults on first
+ // edit); span>=0 edits that colour span's own look.
+ function editAppearance(id,span,path,value){
+  if(restoring || !document)return
+  const doc=Layers.copy(document),layer=Layers.findV2(doc,id);if(!layer)return
+  let target
+  if(span<0){if(!layer.appearance)layer.appearance=Appearance.defaults();target=layer.appearance}
+  else{const item=(layer.colorSpans || [])[span];if(!item)return;target=item.appearance}
+  Appearance.setPath(target,path,value);setDocument(doc)
+ }
+ // Bar inclination and growth (BarTilt.js). changes: any of angle, pivot, bidirectional and the
+ // bars' own direction (1 out / -1 in), applied as one undo step. A layer back at the defaults
+ // drops its `tilt` key, so its stored document is the original one again.
+ function editBarTilt(id,changes){
+  if(restoring || !document)return
+  const doc=Layers.copy(document),layer=Layers.findV2(doc,id);if(!layer || layer.type!=="bars")return
+  const t=Tilt.normalize(layer.tilt)
+  for(const key of ["angle","pivot","bidirectional"])if(changes[key]!==undefined)t[key]=changes[key]
+  if(changes.direction===1 || changes.direction===-1)layer.params.bars.direction=changes.direction
+  if(Tilt.isDefault(t))delete layer.tilt;else layer.tilt=t
+  try{Tilt.normalize(t)}catch(e){error=String(e.message || e);return}
+  setDocument(doc)
+ }
+ function setColorSpans(id,spans){
+  if(!document || restoring)return
+  const doc=Layers.copy(document),layer=Layers.findV2(doc,id)
+  if(layer){layer.colorSpans=spans;setDocument(doc)}
+ }
  function editAnimation(id,key,value){
   if(restoring || !document)return
   const doc=Layers.copy(document),layer=Layers.findV2(doc,id)
@@ -185,6 +225,19 @@ QtObject {
    layer.styles[type]=style
   }
   layer.type=type;setDocument(doc)
+ }
+ // Replaces the layers with a ready-made look as one undo step (VisualizerLooks.js).
+ function applyLook(id){
+  if(!document || restoring)return false
+  endTransaction()
+  const before=readValue("visualizerLayersV2")
+  try{
+   const doc=Looks.compose(id,document);if(!doc)return false
+   if(Looks.sameComposition(document,doc)){selectedLayerId="main";return false}
+   setDocument(doc)
+  }catch(e){error=String(e.message || e)}
+  if(error)return false
+  selectedLayerId="main";return readValue("visualizerLayersV2")!==before
  }
  function setLayerType(id,type) {
   if(!document)return
@@ -214,6 +267,7 @@ QtObject {
   if(!document)return
   const doc=Layers.copy(document),layer=Layers.findV2(doc,id),fresh=Layers.layerV2(id)
   if(!layer)return
+  delete layer.appearance;delete layer.tilt
   layer.common=fresh.common;layer.params[layer.type]=layer.type==="particles" ? fresh.params.particles : Representation.seed(layer.styles[layer.type],fresh.params[layer.type]);layer.animation=fresh.animation
   if(id==="main"){layer.common.color="#e73858";layer.common.opacity=94}
   setDocument(doc)

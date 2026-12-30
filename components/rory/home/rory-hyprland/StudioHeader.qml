@@ -35,6 +35,7 @@ Item {
     signal menuRequested()
     signal collapseRequested()
     signal dragFinished()
+    readonly property bool dragging: dragArea.pressed
     readonly property var ui: S.of(palette)
     readonly property bool narrow: width > 0 && width < 470
     implicitHeight: 48
@@ -64,6 +65,7 @@ Item {
             Layout.fillHeight: true
             Layout.minimumWidth: 40
             MouseArea {
+                id: dragArea
                 anchors.fill: parent
                 enabled: header.dragTarget !== null
                 cursorShape: enabled ? Qt.SizeAllCursor : Qt.ArrowCursor

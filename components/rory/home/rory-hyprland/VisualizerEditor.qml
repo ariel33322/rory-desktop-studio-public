@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "edit"
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -25,7 +26,9 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: shown ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region {
-        item: editor.shown ? card : null
+        // Geometría explícita: la región sigue a la ventana al moverla o redimensionarla.
+        x: editor.shown ? card.x : 0; y: editor.shown ? card.y : 0
+        width: editor.shown ? card.width : 0; height: editor.shown ? card.height : 0
         // Popup.Item menus may extend beyond the editor card. Accept their input
         // only while the overlay is visible; the idle desktop mask stays narrow.
         Region { item: editor.shown && card.Overlay.overlay && card.Overlay.overlay.visible ? card.Overlay.overlay : null }
@@ -35,13 +38,20 @@ PanelWindow {
             width: editor.pointerEditActive ? editor.editBoundsWidth + 40 : 0
             height: editor.pointerEditActive ? editor.editBoundsHeight + 40 : 0
         }
-        Region { item: lineGrip.visible ? lineGrip : null }
+        // Up to four layers (the V2 document limit) can follow the line: one input region each.
+        Region { item: editor.lineGripAt(0) }
+        Region { item: editor.lineGripAt(1) }
+        Region { item: editor.lineGripAt(2) }
+        Region { item: editor.lineGripAt(3) }
         Region { item: pointerEditOverlay.visible ? dimensionGrip : null }
     }
 
     property real restoredCardX: -1
     property real restoredCardY: -1
     readonly property var categoryNames: studio ? ["Composición", "Audio global"] : ["Composición", "Fondos y vínculos", "Audio global"]
+    readonly property var categoryGroups: ({"Composición": "layers", "Fondos y vínculos": "profiles", "Audio global": "behaviors"})
+    function showCategory(name) { settings.visualizerEditorCategory = name }
+    onCategoryIndexChanged: if (shown) EditBus.categoryShown("audio", categoryNames[categoryIndex], categoryGroups[categoryNames[categoryIndex]])
     readonly property var geometryChoices: [
         { id: "circle", label: "Círculo" }, { id: "ellipse", label: "Elipse" },
         { id: "square", label: "Cuadrado" }, { id: "triangle", label: "Triángulo" },
@@ -81,49 +91,86 @@ PanelWindow {
         && settings.effectiveVisualizerEnabled && settings.visualizerEffect === "radial"
 
     readonly property var lineFrame: settings.visualizerEffect === "linear"
-        ? Geometry.linearFrame(settings.visualizerLinear,width,height) : null
+        ? Geometry.linearLayout(settings.visualizerLinear,width,height,Geometry.effectiveCount(settings)).frame : null
+    // One grip per visible layer that follows the shared line, placed where that layer is drawn
+    // (after its offset, scale and rotation). Dragging any grip edits the shared line; the drag is
+    // mapped back through the grabbed layer's transform so the grabbed bars follow the pointer.
+    readonly property var lineGrips: {
+        if (!lineFrame || lineFrame.sides || !history.document) return []
+        const depth = lineFrame.depth
+        return history.document.order.map(id => AudioLayers.findV2(history.document,id))
+            .filter(layer => layer && layer.enabled && AudioLayers.followsLine(settings,layer))
+            .map(layer => {
+                const points = AudioLayers.lineGeometry(settings.visualizerLinear,width,height,Geometry.effectiveCount(settings,layer),layer.common).points
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+                for (const point of points) for (const k of [0,1]) {
+                    const x = point.x + point.nx * depth * layer.common.scale * k, y = point.y + point.ny * depth * layer.common.scale * k
+                    minX = Math.min(minX,x); maxX = Math.max(maxX,x); minY = Math.min(minY,y); maxY = Math.max(maxY,y)
+                }
+                return {id:layer.id,x:minX,y:minY,w:maxX-minX,h:maxY-minY,rotation:layer.common.rotation,scale:layer.common.scale}
+            })
+    }
 
-    Rectangle {
-        id: lineGrip
-        readonly property var frame: editor.lineFrame
-        visible: !!frame && editor.shown && editor.settings.visualizerPointerEditMode
-            && editor.settings.effectiveVisualizerEnabled
-        x: !frame ? 0 : frame.horizontal ? frame.start : Math.max(0,Math.min(editor.width-width,frame.base-width/2))
-        y: !frame ? 0 : frame.horizontal ? Math.max(0,Math.min(editor.height-height,frame.base-height/2)) : frame.start
-        width: !frame ? 0 : frame.horizontal ? frame.length : 16
-        height: !frame ? 0 : frame.horizontal ? 16 : frame.length
-        color: "#48241117"
-        border.color: "#ca879b"
-        radius: 3
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.SizeAllCursor
-            property point start
-            property var original
-            onPressed: event => {
-                start = mapToItem(null,event.x,event.y)
-                original = editor.settings.visualizerLinear
-                editor.beginTransaction()
+    function lineGripAt(index) {
+        const item = lineGripRepeater.count > index ? lineGripRepeater.itemAt(index) : null
+        return item && item.visible ? item : null
+    }
+    Item {
+        id: lineGripLayer
+        width: editor.width
+        height: editor.height
+    Repeater {
+        id: lineGripRepeater
+        model: editor.lineGrips
+        delegate: Rectangle {
+            id: lineGrip
+            required property var modelData
+            objectName: "lineGrip_" + modelData.id
+            readonly property var frame: editor.lineFrame
+            visible: !!frame && editor.shown && editor.settings.visualizerPointerEditMode
+                && editor.settings.effectiveVisualizerEnabled
+            x: Math.max(0, Math.min(editor.width - width, modelData.x + modelData.w / 2 - width / 2))
+            y: Math.max(0, Math.min(editor.height - height, modelData.y + modelData.h / 2 - height / 2))
+            width: Math.min(editor.width, Math.max(16, modelData.w))
+            height: Math.min(editor.height, Math.max(16, modelData.h))
+            color: "#48241117"
+            border.color: "#ca879b"
+            radius: 3
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.SizeAllCursor
+                property point start
+                property var original
+                onPressed: event => {
+                    start = mapToItem(null,event.x,event.y)
+                    original = editor.settings.visualizerLinear
+                    editor.beginTransaction()
+                }
+                onPositionChanged: event => {
+                    if (!pressed) return
+                    const frame = lineGrip.frame
+                    const point = mapToItem(null,event.x,event.y)
+                    const angle = -lineGrip.modelData.rotation * Math.PI / 180, k = Math.max(.01, lineGrip.modelData.scale)
+                    const sx = point.x-start.x, sy = point.y-start.y
+                    const dx = (sx * Math.cos(angle) - sy * Math.sin(angle)) / k
+                    const dy = (sx * Math.sin(angle) + sy * Math.cos(angle)) / k
+                    const changes = {}
+                    // An axis without free space cannot move: leave its stored value untouched.
+                    const percent = (key,delta,space) => { if (space >= 1) changes[key] = Math.max(0,Math.min(100,original[key]+100*delta/space)) }
+                    if (frame.horizontal || original.edge==="free")
+                        percent("x",dx,frame.horizontal ? frame.along-frame.length : frame.across-frame.depth)
+                    if (!frame.horizontal || original.edge==="free")
+                        percent("y",dy,frame.horizontal ? frame.across-frame.depth : frame.along-frame.length)
+                    if (original.edge!=="free" && frame.across-frame.depth >= 1)
+                        changes.inset = Math.max(0,Math.min(4096,frame.across-frame.depth,
+                            original.inset+(frame.horizontal ? dy : dx)*(frame.reverse ? -1 : 1)))
+                    if (Object.keys(changes).length) editor.history.editLinear(changes)
+                }
+                onReleased: editor.endTransaction()
+                onCanceled: editor.endTransaction()
             }
-            onPositionChanged: event => {
-                if (!pressed) return
-                const frame = lineGrip.frame
-                const point = mapToItem(null,event.x,event.y)
-                const dx = point.x-start.x, dy = point.y-start.y
-                const percent = (value,delta,space) => Math.max(0,Math.min(100,value+100*delta/Math.max(1,space)))
-                const changes = {}
-                if (frame.horizontal || original.edge==="free")
-                    changes.x = percent(original.x,dx,frame.horizontal ? frame.along-frame.length : frame.across-frame.depth)
-                if (!frame.horizontal || original.edge==="free")
-                    changes.y = percent(original.y,dy,frame.horizontal ? frame.across-frame.depth : frame.along-frame.length)
-                if (original.edge!=="free")
-                    changes.inset = Math.max(0,Math.min(4096,frame.across-frame.depth,
-                        original.inset+(frame.horizontal ? dy : dx)*(frame.reverse ? -1 : 1)))
-                editor.history.editLinear(changes)
-            }
-            onReleased: editor.endTransaction()
-            onCanceled: editor.endTransaction()
         }
+    }
     }
 
     property var profileManager:null
@@ -314,7 +361,10 @@ PanelWindow {
         return true
     }
 
+    // Dentro de Studio la ventana usa la posición y el tamaño comunes (StudioFrameControl).
+    readonly property bool sharedFrame: studio !== null
     function restoreWindowPosition() {
+        if (sharedFrame) return
         if (!visible && restoredCardX < 0) return
         const maxX = Math.max(12, width - card.width - 12)
         const maxY = Math.max(12, height - card.height - 12)
@@ -331,6 +381,7 @@ PanelWindow {
         settings.visualizerEditorY = restoredCardY
     }
     function persistWindowPosition() {
+        if (sharedFrame) { frame.commit(); return }
         const maxX = Math.max(12, width - card.width - 12)
         const maxY = Math.max(12, height - card.height - 12)
         restoredCardX = Math.max(12, Math.min(maxX, card.x))
@@ -341,6 +392,7 @@ PanelWindow {
         settings.visualizerEditorY = restoredCardY
     }
     function resetWindowPosition() {
+        if (sharedFrame) { EditBus.resetFrame(width, height); return }
         settings.visualizerEditorX = -1
         settings.visualizerEditorY = -1
         restoreWindowPosition()
@@ -359,6 +411,8 @@ PanelWindow {
         Qt.callLater(restoreWindowPosition)
     }
     onShownChanged: {
+        if (shown) EditBus.registerCategories("audio", categoryNames.map(c => ({id: c, group: categoryGroups[c]})), showCategory)
+        else EditBus.unregisterCategories("audio", showCategory)
         if (shown) Qt.callLater(restoreWindowPosition)
         else {
             endTransaction()
@@ -375,8 +429,11 @@ PanelWindow {
         probeName: "studio-audio"
         shown: editor.shown
         peeking: header.peeking
-        width: Math.max(1, Math.min(Math.max(360, editor.settings.visualizerEditorWidth), editor.width - 24))
-        height: editor.settings.visualizerEditorCollapsed ? 72 : Math.max(1, Math.min(Math.max(300, editor.settings.visualizerEditorHeight), editor.height - 24))
+        x: editor.sharedFrame ? frame.rect.x : 0
+        y: editor.sharedFrame ? frame.rect.y : 0
+        width: editor.sharedFrame ? frame.rect.w : Math.max(1, Math.min(Math.max(360, editor.settings.visualizerEditorWidth), editor.width - 24))
+        height: editor.settings.visualizerEditorCollapsed ? 72 : editor.sharedFrame ? frame.rect.h : Math.max(1, Math.min(Math.max(300, editor.settings.visualizerEditorHeight), editor.height - 24))
+        StudioFrameControl { id: frame; card: card; area: editor.contentItem; resizable: editor.sharedFrame && !editor.settings.visualizerEditorCollapsed }
         onWidthChanged: if (editor.shown) Qt.callLater(editor.restoreWindowPosition)
         onHeightChanged: if (editor.shown) Qt.callLater(editor.restoreWindowPosition)
         z: 2
@@ -390,7 +447,7 @@ PanelWindow {
                 section:editor.categoryNames[editor.categoryIndex] ?? ""
                 symbol:"wave"
                 showHome:editor.studio!==null
-                showUndo:true
+                showUndo:!editor.sharedFrame
                 undoEnabled:editor.undoStack.length>0
                 redoEnabled:editor.redoStack.length>0
                 showMenu:true
@@ -409,6 +466,17 @@ PanelWindow {
             }
             StudioNavigation {Layout.fillWidth:true;visible:!editor.settings.visualizerEditorCollapsed && editor.studio!==null;studio:editor.studio;targetScreen:editor.modelData;destination:"audio"}
             Loader {Layout.fillWidth:true;visible:!editor.settings.visualizerEditorCollapsed;active:editor.profileManager!==null;sourceComponent:Component {StudioProfileBar {manager:editor.profileManager}}}
+            StudioEditToolbar {
+                Layout.fillWidth:true
+                visible:editor.sharedFrame && !editor.settings.visualizerEditorCollapsed
+                component:"audio"
+                undoEnabled:editor.undoStack.length>0
+                redoEnabled:editor.redoStack.length>0
+                selectionText:"Capa seleccionada: "+((editor.history.document && AudioLayers.findV2(editor.history.document,editor.history.selectedLayerId)) ? AudioLayers.findV2(editor.history.document,editor.history.selectedLayerId).name : "Principal")
+                onFinishRequested:{card.forceActiveFocus();editor.finishPendingInputs()}
+                onUndoRequested:editor.undo()
+                onRedoRequested:editor.redo()
+            }
             RowLayout {visible:!editor.settings.visualizerEditorCollapsed && editor.profileManager===null;Layout.fillWidth:true
                 StudioCombo {id:legacyPicker;Layout.fillWidth:true;model:["Perfil anterior 1","Perfil anterior 2","Perfil anterior 3"];currentIndex:editor.selectedProfile-1;onActivated:index=>editor.requestLegacyProfile(index+1)}
                 StudioToolButton {
@@ -477,7 +545,7 @@ PanelWindow {
 
         MouseArea {
             width: 24; height: 24; anchors.right: parent.right; anchors.bottom: parent.bottom
-            visible: !editor.settings.visualizerEditorCollapsed
+            visible: !editor.settings.visualizerEditorCollapsed && !editor.sharedFrame
             z: 4; acceptedButtons: Qt.LeftButton; cursorShape: Qt.SizeFDiagCursor
             property real startX: 0
             property real startY: 0
@@ -681,10 +749,13 @@ PanelWindow {
                 const dx = point.x - pressX
                 const dy = point.y - pressY
                 if (dragKind === "rotate") {
+                    // Accumulate the shortest step between events, so crossing ±180° is a small
+                    // turn rather than a 358° jump, and wrap the result into [-180, 180].
                     const pointerAngle = Math.atan2(point.y - editor.editCenterY, point.x - editor.editCenterX)
-                    const delta = (pointerAngle - startPointerAngle) * 180 / Math.PI
-                    editor.setValue("visualizerOrientation", Math.max(-180, Math.min(180,
-                        startOrientation + delta)))
+                    const step = Geometry.angleStep(startPointerAngle, pointerAngle)
+                    startPointerAngle = pointerAngle
+                    startOrientation = Geometry.wrapDegrees(startOrientation + step)
+                    editor.setValue("visualizerOrientation", startOrientation)
                 } else if (dragKind === "move") {
                     editor.history.moveSharedGeometry(startCenterX, startCenterY, dx, dy, editor.wallpaperScale)
                 } else if (dragKind === "dimensions") {

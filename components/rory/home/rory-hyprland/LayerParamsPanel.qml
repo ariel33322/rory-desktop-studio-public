@@ -10,8 +10,11 @@ GridLayout {
  Layout.fillWidth: true
  columns: width<560 ? 1 : 2
  columnSpacing:12;rowSpacing:8
+ // Every edit replaces the layer document and re-evaluates specs. Comparing them by content keeps
+ // the sliders alive, so a drag is not cut short by its own first change.
+ readonly property string specsKey: JSON.stringify(specs)
  Repeater {
-  model: panel.specs
+  model: JSON.parse(panel.specsKey)
   delegate: VisualizerSlider {
    required property var modelData
    objectName: panel.kind+"_"+modelData.key

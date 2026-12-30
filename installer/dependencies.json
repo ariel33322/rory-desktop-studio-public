@@ -36,7 +36,8 @@
       "grim": "grim",
       "slurp": "slurp",
       "gpu-screen-recorder": "gpu-screen-recorder",
-      "wl-copy": "wl-clipboard"
+      "wl-copy": "wl-clipboard",
+      "ffmpeg": "ffmpeg"
     },
     "brightness": {
       "brightnessctl": "brightnessctl",
@@ -48,6 +49,29 @@
     "crimson-noir": {
       "xdg-open": "xdg-utils",
       "xdg-user-dir": "xdg-user-dirs"
+    },
+    "thermal": {
+      "notify-send": "libnotify",
+      "flock": "util-linux",
+      "powerprofilesctl": "power-profiles-daemon"
+    },
+    "voice-studio": {
+      "ffmpeg": "ffmpeg"
+    },
+    "desktop-tools": {
+      "jq": "jq",
+      "wl-copy": "wl-clipboard",
+      "rg": "ripgrep",
+      "fd": "fd"
+    },
+    "assistant": {
+      "tesseract": "tesseract",
+      "pdftotext": "poppler",
+      "ffmpeg": "ffmpeg",
+      "yt-dlp": "yt-dlp",
+      "mpv": "mpv",
+      "grim": "grim",
+      "playerctl": "playerctl"
     }
   },
   "optional_package_only": {
@@ -72,6 +96,10 @@
     ],
     "infinite_desktop": [
       "python-evdev"
+    ],
+    "assistant": [
+      "python-pillow",
+      "python-websockets"
     ]
   }
 }

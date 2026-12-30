@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import "TaskbarModel.js" as Model
+import "BarEngine.js" as E
 
 ShellRoot {
     id:tests
@@ -24,6 +25,7 @@ ShellRoot {
     TaskbarStore {
         id:bars
         crimson:crimson
+        studio:studio
         storagePath:"file://"+Quickshell.shellPath(".taskbars.ini")
         associations:links;wallpaperSettings:wallpaper
     }
@@ -57,8 +59,8 @@ ShellRoot {
     Loader {
         id:fixture
         active:!!bars.bar
-        sourceComponent:TaskbarPanel {
-            barId:bars.bar.id;output:Quickshell.screens[0];store:bars;studio:studio;services:services;coverage:coverage
+        sourceComponent:BarSurface {
+            barKey:bars.bar.id;output:Quickshell.screens[0];store:bars;studio:studio;services:services;coverage:coverage
         }
     }
     Timer {
@@ -70,7 +72,7 @@ ShellRoot {
                 if(!bars.ready)return
                 if(stage===0){
                     if(Quickshell.env("RORY_CRIMSON_PHASE")==="restart"){
-                        tests.verify(bars.bar.center.width===510 && bars.bar.center.quick[0].id==="flash","editor persisted appearance and order")
+                        tests.verify(E.centerConfig(bars.bar).width===510 && E.centerConfig(bars.bar).quick[0].id==="flash","editor persisted appearance and order")
                         tests.verify(prefs.roryCrimson.width===468 && prefs.roryCrimson.background==="#20131e","original colors persisted separately")
                         tests.verify(prefs.globalBarTheme==="crimson" && prefs.globalCenterTheme==="sakura","global theme selections are independent and persisted")
                         console.log("CRIMSON_TEST_PASS");Qt.quit();return
@@ -85,21 +87,26 @@ ShellRoot {
                     tests.find(roryBar.contentItem,"roryBarAudioIndicator").clicked()
                     tests.verify(crimson.visible && crimson.owner===roryBar && bars.bars.length===0,"RoryBar opens without modular bars")
                     crimson.close()
+                    // Barra modular (Rory Bar Studio) en el borde superior con ventanas, audio y centro.
                     bars.create(false)
+                    tests.verify(bars.setPath(bars.bar.id,"edge","top"),bars.error)
+                    bars.addModule("windows");bars.addModule("audio")
+                    const centerId=bars.addModule("center")
                     const appearance=Model.centerDefaults()
                     appearance.width=510
                     appearance.duration=0
                     appearance.quick.unshift(appearance.quick.pop())
-                    tests.verify(bars.edit("global",bars.bar.id,{edge:"top",center:appearance}),bars.error)
+                    tests.verify(bars.setPath(centerId,"props.config",appearance),bars.error)
                     const bad=Model.copy(appearance)
                     bad.width=4000
-                    tests.verify(!bars.edit("global",bars.bar.id,{center:bad}),"invalid preset rejected")
+                    tests.verify(!bars.setPath(centerId,"props.config",bad),"invalid preset rejected")
+                    bars.profileManager.saveProfile("global",false)
                     fixture.item.toggleCenter(true)
                 } else if(stage===1){
                     const pane=fixture.item
                     tests.verify(pane.centerOpen && !!pane.controlWindow,"center loaded")
-                    const audio=tests.find(pane.contentItem,"taskbar-module-audio")
-                    const windows=tests.find(pane.contentItem,"taskbar-module-windows")
+                    const audio=tests.find(pane.contentItem,"bar-module-audio")
+                    const windows=tests.find(pane.contentItem,"bar-module-windows")
                     tests.verify(audio && !audio.visible && windows && windows.visible,"only redundant taskbar items are hidden")
                     const shared=pane.controlWindow
                     const roryAudio=tests.find(roryBar.contentItem,"roryBarAudioIndicator")
@@ -108,7 +115,7 @@ ShellRoot {
                     pane.toggleCenter(false)
                     roryAudio.clicked()
                     tests.verify(!pane.centerOpen && crimson.owner===roryBar && crimson.window===shared,"RoryBar primary click uses the same Crimson surface")
-                    tests.verify(shared.config.width===468 && bars.bar.center.width===510,"appearance does not leak between bars")
+                    tests.verify(shared.config.width===468 && E.centerConfig(bars.bar).width===510,"appearance does not leak between bars")
                     tests.verify(roryAudio.opacity===0 && ornament.width===originalWidth,"same bar geometry with status hidden")
                     const corner=tests.find(shared.contentItem,"crimsonRoryCorner0")
                     const filigree=tests.find(shared.contentItem,"crimsonFiligree")
@@ -204,6 +211,20 @@ ShellRoot {
                         tests.verify(label?.visible && label.text===names[id] && !label.truncated,"legible label: "+id)
                         tests.verify(label.y>=tile.y+tile.height && label.y+label.height<=label.parent.height,"label stays in its slot: "+id)
                     }
+                    const recorder=body.backend, recordLabel=tests.find(content,"crimson-label-record")
+                    const recordTile=tests.find(content,"crimson-control-record")
+                    const recordDot=tests.find(recordTile.contentItem,"crimsonRecordingDot")
+                    const shows=(text,dot)=>recordLabel.text===text && recordTile.recording===dot && recordDot.visible===dot
+                    recorder.recordIntent="start"
+                    tests.verify(shows("Iniciando…",false),"record button shows the start request")
+                    recorder.status={record:true,recordState:"starting"}
+                    tests.verify(shows("Iniciando…",false),"record button waits for the recorder")
+                    recorder.status={record:true,recordState:"active"}
+                    tests.verify(shows("Grabando",true) && recorder.recordIntent==="" && recordTile.enabled,"record button shows an active recording and can stop it")
+                    recorder.recordIntent="stop"
+                    tests.verify(shows("Deteniendo…",false),"record button shows the stop request")
+                    recorder.status={record:true,recordState:"idle"}
+                    tests.verify(shows("Grabar",false) && recorder.recordIntent==="","record button returns to idle")
                     tests.verify(!!button,"flash control available")
                     button.clicked()
                 } else if(stage===3){

@@ -6,14 +6,15 @@
 
 ## Install
 
-Once v0.1.0 Alpha is released, clone the repository and select the components. The installer shows the file plan before applying it.
+Clone the repository and select the components. The installer shows the file plan before applying it.
 
 ```sh
 git clone https://github.com/ariel33322/rory-desktop-studio-public.git
 cd rory-desktop-studio-public
-git checkout v0.1.0-alpha
 python3 install.py personalizada --componentes rory crimson-noir assistant
 ```
+
+Add `thermal` for Rory Thermal Control and `voice` for Rory Voice Studio. Both use PySide6.
 
 Use `--componentes rory crimson-noir` for Studio only, or `--componentes assistant` for Assistant only. Run as a normal user. Adding Hyprland shortcuts or autostart requires explicit installer flags.
 
@@ -35,7 +36,7 @@ The first command opens Studio, the other two open Assistant. Import a personal 
 "$HOME/.local/bin/rory-setup-voice"
 ```
 
-The first command fetches a CPU engine and a pinned GGUF. The optional third command fetches local speech engines. In **Ajustes → Voz** (Settings → Voice), enable the microphone switch for speech input and the **Voz** button for output. Select **Solo local** for offline synthesis or **Silencioso** for text only. Microphone and spoken answers are off by default.
+The first command fetches a CPU engine and a pinned GGUF. The optional third command fetches local speech engines. `rory-setup-dora` adds the Kokoro voice that Rory Voice Studio needs. In **Ajustes → Voz** (Settings → Voice), enable the microphone switch for speech input and the **Voz** button for output. Select **Solo local** for offline synthesis or **Silencioso** for text only. Microphone and spoken answers are off by default.
 
 - **Gemini.** Save your key in **Ajustes → IA**, click **Consultar modelos en Google**, and choose a model. Use **Automático** to allow local fallback. [Gemini guide](GEMINI.md).
 - **ElevenLabs.** Save a restricted key and your voice ID in **Ajustes → Voz → Proveedor de voz**. Choose a model, set limits and check the balance before using **Probar**. [ElevenLabs guide](ELEVENLABS.md).

@@ -4,12 +4,15 @@ import QtQuick.Controls
 import QtQuick.Window
 import QtQuick.Layouts
 import "AudioLayers.js" as Layers
+import "VisualizerLooks.js" as Looks
 import "StudioStyle.js" as S
 ColumnLayout {
  id:panel
  required property var controller
  required property var settings
- property string selectedId:"main"
+ property string selectedId:controller.selectedLayerId || "main"
+ onSelectedIdChanged: if(controller.selectedLayerId!==selectedId)controller.selectedLayerId=selectedId
+ Connections {target:panel.controller;function onSelectedLayerIdChanged(){if(panel.selectedId!==panel.controller.selectedLayerId){panel.sharedSelected=false;panel.selectedId=panel.controller.selectedLayerId}}}
  property bool sharedSelected:false
  property int sharedPointSelection:0
  property bool sharedPointsVisible:false
@@ -31,6 +34,34 @@ ColumnLayout {
      && menuOwner===String(controller.activeManagedProfileId || "") && menuDocument===JSON.stringify(document)
  readonly property bool canDeleteMenuLayer:menuTargetCurrent && menuId!=="main" && document.layers.length>1
  readonly property string deleteReason:!menuTargetCurrent ? "La composición cambió. Vuelve a abrir el menú de la capa." : menuId==="main" ? "La capa principal es obligatoria: el motor necesita al menos una capa." : document.layers.length<2 ? "Debe conservarse al menos una capa." : ""
+ property string lookMessage:""
+ property bool lookCanUndo:false
+ readonly property var lookCatalog:Looks.catalog()
+ function lookPreview(id){return Looks.preview(id)}
+ function applyLook(look){
+  finish();sharedSelected=false;resetPending=false
+  // Set after the document change, which clears the previous message.
+  if(controller.applyLook(look.id)){lookCanUndo=true;lookMessage="«"+look.name+"» aplicado. La figura y tus perfiles guardados no cambian."}
+  else if(!controller.error){lookCanUndo=false;lookMessage="«"+look.name+"» ya está activo."}
+ }
+ onDocumentChanged:{lookMessage="";lookCanUndo=false}
+ StudioSection {objectName:"visualizerLooks";title:"Aspectos listos";expanded:true;symbol:"sparkle";summary:"Composiciones completas: sustituyen las capas actuales y se pueden deshacer"
+  GridLayout {
+   Layout.fillWidth:true;columnSpacing:8;rowSpacing:8;columns:Math.max(2,Math.floor((width+8)/124))
+   Repeater {model:panel.lookCatalog
+    delegate:VisualizerEffectCard {
+     required property var modelData
+     objectName:"look_"+modelData.id;Layout.fillWidth:true;Layout.preferredWidth:1
+     label:modelData.name;hint:modelData.hint;layers:panel.lookPreview(modelData.id)
+     enabled:panel.document!==null;onClicked:panel.applyLook(modelData)
+    }
+   }
+  }
+  RowLayout {Layout.fillWidth:true;visible:panel.lookMessage!=="";spacing:8
+   Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;text:panel.lookMessage;color:panel.ui.text;font.pixelSize:12}
+   StudioButton {objectName:"undoLook";visible:panel.lookCanUndo && panel.controller.undoStack.length>0;text:"Deshacer";symbol:"undo";onClicked:panel.controller.undo()}
+  }
+ }
  StudioCaption {text:"Esencial"}
  RowLayout {
   Layout.fillWidth:true;spacing:8
@@ -45,12 +76,6 @@ ColumnLayout {
  }
  Label {Layout.fillWidth:true;wrapMode:Text.WordWrap;font.pixelSize:11;color:panel.ui.muted
   text:panel.settings.effectiveVisualizerEnabled ? "Mueve, gira o cambia el tamaño de la figura directamente sobre el escritorio. Mayús + arrastre gira; la esquina ↘ ajusta ancho y alto." : "El visualizador está oculto en este fondo. Actívalo en «Audio global» para ajustarlo con el puntero."}
- VisualizerSlider {
-  objectName:"visualizerBarCount";Layout.fillWidth:true;controller:panel.controller
-  label:"Número de barras";explanation:"Cantidad base compartida (24–384). Cada capa conserva además su densidad."
-  from:24;to:384;value:panel.settings.visualizerBarCount
-  onValueEdited:v=>panel.controller.setValue("visualizerBarCount",Math.round(v))
- }
  function openLayerMenu(id,anchor){
   // Use a stable visual parent: pending edits can rebuild the row delegates.
   const at=anchor.mapToItem(panel,0,anchor.height)

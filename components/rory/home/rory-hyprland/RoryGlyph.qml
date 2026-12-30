@@ -100,6 +100,17 @@ Canvas {
                 ctx.fill()
             }
             break
+        case "updates":
+            ctx.moveTo(8, 1.8)
+            ctx.lineTo(8, 9.6)
+            ctx.moveTo(4.8, 6.6)
+            ctx.lineTo(8, 9.8)
+            ctx.lineTo(11.2, 6.6)
+            ctx.moveTo(2.2, 10.5)
+            ctx.lineTo(2.2, 13.6)
+            ctx.lineTo(13.8, 13.6)
+            ctx.lineTo(13.8, 10.5)
+            break
         case "power":
             ctx.moveTo(8, 2)
             ctx.lineTo(8, 7)

@@ -45,6 +45,8 @@ La base carga los módulos opcionales instalados bajo `~/.config/hypr/`. Si ya t
 | Directorio | Restauración independiente |
 |---|---|
 | `base` | Copia el árbol base. Super+1–0 cambia de escritorio y Super+Shift+1–0 mueve la ventana activa. Mantiene Super+arrastre izquierdo/derecho y los atajos multimedia. Configura la unidad de capturas como se indica abajo. |
+| `thermal` | Copia el programa a `~/.local/share/rory-thermal-control` y el lanzador `rory-thermal`. |
+| `voice` | Copia el programa a `~/.local/share/rory-voice-studio-app` y el lanzador `rory-voice-studio`. Requiere Assistant y `rory-setup-dora`. |
 | `infinite-desktop` | Copia `home/` y carga `~/.config/hypr/infinite-desktop.lua`. Usa los scripts de `~/Infinite-Desktop/bin/`. Super+D alterna mosaico/flotante, Super+flechas navega, Super+Alt+ratón desplaza y Ctrl+rueda ajusta el zoom en flotante. |
 | `rory` | La copia conserva QML, JS, scripts y el observador de Deck. Carga `~/.config/hypr/rory.lua` o inicia manualmente con `qs -n -d -p "$HOME/rory-hyprland/shell.qml"`. Con ese módulo legado, Super+P usa el ajuste de Studio. Con el instalador preliminar, Super+P abre Studio directamente. El observador integra los fondos de Skwd-wall cuando Deck está presente. El árbol actual incluye variantes decorativas originales. Los perfiles privados se recrean desde Studio. |
 | `crimson-noir` | La copia incluye el teléfono, selector de fondos y detector Lua. Carga `~/.config/hypr/crimson-noir.lua`. Super sola alterna el teléfono al soltarla antes de 1000 ms. El dock y la tablet se guardan como QML auxiliares, sin autoinicio. El dock hace referencia a `media-info.sh` y `cava.conf`, que no se encontraron en su carpeta activa. |
@@ -73,6 +75,6 @@ hl.env("HYPR_RECORDING_MONITOR", "eDP-1")
 Monta el destino con escritura y crea ambas carpetas dentro de él. Sin el monitor explícito, se usa el enfocado para pantalla completa y para delimitar la selección de región. Las capturas de ventana y sus grabaciones usan la ventana activa. La grabación captura el rectángulo inicial, incluso si la ventana se mueve o queda tapada. Los scripts cancelan si el destino falla.
 
 - **Print**, **Shift+Print**, **Super+Print** capturan región, pantalla y ventana.
-- **Ctrl+Alt+R**, **Shift+Alt+Print**, **Ctrl+Shift+Print** graban monitor, región de ventana y región con Slurp. Cualquiera detiene y guarda la grabación en MP4, H.264 por GPU a 60 FPS, con audio del sistema.
+- **Ctrl+Alt+R**, **Shift+Alt+Print**, **Ctrl+Shift+Print** graban monitor, región de ventana y región con Slurp. Cualquiera detiene y guarda la grabación en MP4 de 1920 × 1080, H.264 por GPU a 60 FPS, con audio del sistema. Si el resultado no mide eso, se ajusta con FFmpeg.
 
 Para reproducir exactamente las preferencias, rutas y decoración locales, usa el respaldo privado con su manifiesto y sumas. Verifica con `sha256sum -c SHA256SUMS`, extrae en un directorio temporal y compara antes de copiar. Los medios personales se recuperan por separado. La ejecución de esta variante queda pendiente de verificar en una sesión Wayland real.

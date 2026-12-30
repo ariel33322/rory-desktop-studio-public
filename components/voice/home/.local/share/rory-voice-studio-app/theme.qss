@@ -1,0 +1,43 @@
+QWidget {background:transparent; color:#ece9fb; font: 14px "Noto Sans";}
+QMainWindow, QScrollArea, #root {background:#101018;}
+#rail {background:#171622; border-right:1px solid #2a293a}
+#card {background:#1c1b29; border:1px solid #302e41; border-radius:17px}
+#hero {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #362653,stop:1 #201d36); border:1px solid #514071; border-radius:18px}
+#title {font-size:26px;font-weight:750}
+#head {font-size:17px;font-weight:700}
+#muted {color:#afaac5;font-size:13px}
+#tiny {font-size:11px; font-weight:bold;letter-spacing:1.2px;color:#c5acff}
+#green {color:#66debc;font-weight:600;font-size:12px}
+QPushButton, QComboBox, QDoubleSpinBox, QLineEdit, QTextEdit, QListWidget {border:1px solid #3b384f; border-radius:10px;background:#252437; padding:8px 11px;selection-background-color:#7140c9}
+QPushButton {font-weight:600;min-height:20px}
+QPushButton:hover,QComboBox:hover,QPushButton:checked {background:#393050;border-color:#9372d6}
+QPushButton:pressed {background:#4c3778}
+QPushButton:disabled {color:#847f99;background:#232231;}
+QPushButton#primary {background:#8555ed;color:white;border-color:#966ef4}
+QPushButton#primary:hover {background:#9766fc}
+QPushButton#primary:disabled {background:#46375c;color:#bab0ca}
+QPushButton#nav {text-align:left; padding:11px 14px; background:transparent; border:none;color:#bab5ce;font-size:15px}
+QPushButton#nav:checked {background:#352852;color:#d8c6ff}
+QPushButton#nav:hover {background:#2b273d}
+QPushButton#style {padding:7px 4px;font-size:13px}
+QPushButton#style:checked {color:#dec8ff;border-color:#af88ff;background:#40305b}
+QDoubleSpinBox {padding:5px 6px;background:#151522}
+QComboBox {min-height:22px; padding-right:21px}
+QComboBox::drop-down {border:0;width:20px}
+QComboBox::down-arrow {image:url(ARROW);width:14px}
+QAbstractItemView,QMenu,QDialog,QMessageBox {background:#222132;selection-background-color:#594083}
+QTextEdit,QListWidget {background:#14141f;padding:10px}
+QListWidget::item {padding:10px;border-radius:7px}
+QSlider::groove:horizontal {height:5px;background:#413d55;border-radius:2px}
+QSlider::sub-page:horizontal {background:#a27aff;border-radius:2px}
+QSlider::handle:horizontal {width:15px;margin:-5px 0;background:#e8daff;border-radius:7px}
+QScrollArea {border:0}
+QScrollBar:vertical {background:#15141e;width:8px}
+QScrollBar::handle:vertical {background:#504462;border-radius:4px;min-height:30px}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
+QToolTip {background:#312b43;color:white;padding:6px}
+QCheckBox {spacing:10px}
+QCheckBox::indicator {width:17px;height:17px;background:#151423;border:1px solid #8472a6;border-radius:5px}
+QCheckBox::indicator:checked {background:#8656ed;image:url(TICK)}
+QProgressBar {border:0;background:#2a2542}
+QProgressBar::chunk {background:#b49aff}

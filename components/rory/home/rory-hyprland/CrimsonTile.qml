@@ -13,6 +13,8 @@ Button {
     property string iconKind:""
     property string detail: ""
     property bool selected: false
+    property bool recording: false
+    property bool pulse: false
     property bool compact: false
     property bool banner: false
     property real uiScale:1
@@ -73,6 +75,21 @@ Button {
                 ctx.fillStyle="#1d1119"
                 ctx.fillRect(5,5,14,1)
                 ctx.beginPath();ctx.arc(12,14,1.5,0,Math.PI*2);ctx.fill()
+            }
+        }
+        Rectangle {
+            objectName:"crimsonRecordingDot"
+            z:1
+            visible:tile.recording
+            anchors.centerIn:parent
+            width:Math.round((tile.config.iconSize+4)*tile.uiScale*.62);height:width;radius:width/2
+            color:"#ff2d3f"
+            SequentialAnimation on opacity {
+                running:tile.pulse
+                loops:Animation.Infinite
+                alwaysRunToEnd:true
+                NumberAnimation {to:.35;duration:700;easing.type:Easing.InOutSine}
+                NumberAnimation {to:1;duration:700;easing.type:Easing.InOutSine}
             }
         }
         SakuraIcon {
@@ -136,9 +153,9 @@ Button {
     }
     background:Rectangle {
         radius:tile.compact ? width/2 : Math.min(height/2,tile.config.radius+8)
-        color:tile.selected ? "#29121e" : tile.down ? "#321c29" : tile.hovered && tile.enabled ? "#2d1927" : "#1d1119"
-        border.color:tile.selected || tile.activeFocus ? tile.config.accent : tile.sakura ? "#704058" : tile.config.decorative ? "#762040" : "#372831"
-        border.width:tile.selected ? 1.5 : 1
+        color:tile.recording ? "#4a0f18" : tile.selected ? "#29121e" : tile.down ? "#321c29" : tile.hovered && tile.enabled ? "#2d1927" : "#1d1119"
+        border.color:tile.recording ? "#ff2d3f" : tile.selected || tile.activeFocus ? tile.config.accent : tile.sakura ? "#704058" : tile.config.decorative ? "#762040" : "#372831"
+        border.width:tile.recording ? 2 : tile.selected ? 1.5 : 1
         Repeater {
             model:tile.compact && !tile.sakura && tile.config.decorative ? [false,true] : []
             delegate:Image {

@@ -6,7 +6,7 @@
   rory status                  estado del núcleo, proveedor, motor local, avatar y chat
   rory chat [toggle|open|close]
   rory say "texto" [--conv N]  envía un mensaje y muestra la respuesta en streaming
-  rory mode auto|local|cloud   cambia el modo de IA
+  rory mode hybrid|auto|local|cloud   cambia el modo de IA (hybrid: local primero)
   rory diagnose                informe técnico sin historial, rutas ni claves
   rory unload                  libera la memoria del modelo local
   rory log                     registro del núcleo

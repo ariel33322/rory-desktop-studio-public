@@ -88,6 +88,7 @@ hyprland.local.lua
 # Runtime, model weights and user-owned resources
 /runtime/*
 !/runtime/voice-requirements.txt
+!/runtime/dora-requirements.txt
 /models-llm/*
 !/models-llm/manifest.json
 *.vrm

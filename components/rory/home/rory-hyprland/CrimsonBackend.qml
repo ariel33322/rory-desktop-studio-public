@@ -39,6 +39,18 @@ Item {
     property bool flash: false
     property bool flashStarting: false
     property bool recordingRequested: false
+    // "start" o "stop" desde que se pulsa hasta que el grabador lo confirma.
+    property string recordIntent: ""
+    readonly property string recordPhase: {
+        const state=status.recordState ?? "idle"
+        if(recordIntent==="stop" && state!=="idle")return "stopping"
+        if(state==="active")return "active"
+        return state==="starting" || recordIntent==="start" ? "starting" : "idle"
+    }
+    onStatusChanged:{
+        const state=status.recordState ?? "idle"
+        if(recordIntent==="start" && state==="active" || recordIntent==="stop" && state==="idle")recordIntent=""
+    }
     property string pendingAction: ""
     function refresh() { if (!probe.running) probe.running=true }
     function setBrightness(value) {
@@ -52,7 +64,12 @@ Item {
         pendingAction=id
         actionDelay.interval=delay
         actionDelay.restart()
-        if(id==="record"){recordingRequested=true;recordDelay.restart()}
+        if(id==="record"){
+            recordIntent=recordPhase==="idle" ? "start" : "stop"
+            recordingRequested=true
+            recordDelay.restart()
+            stopLimit.restart()
+        }
     }
     function toggleFlash() {
         if(flash || flashStarting){stopFlash();return}
@@ -72,7 +89,12 @@ Item {
     Component.onCompleted:if(open){refresh();checkBrightness()}
     Timer {running:backend.open;repeat:true;interval:500;onTriggered:backend.readBrightness()}
     Timer {running:backend.open;repeat:true;interval:1200;onTriggered:backend.refresh()}
-    Timer {id:recordDelay;interval:1600;onTriggered:{backend.recordingRequested=false;backend.refresh()}}
+    Timer {id:recordDelay;interval:1600;onTriggered:{
+        backend.recordingRequested=false
+        if(backend.recordIntent==="start")backend.recordIntent=""
+        backend.refresh()
+    }}
+    Timer {id:stopLimit;interval:10000;onTriggered:backend.recordIntent=""}
     Timer {id:startupLimit;interval:5000;onTriggered:{backend.error="La linterna no confirmó el arranque";backend.stopFlash();guardian.running=false}}
     Timer {id:exposureLimit;interval:110000;onTriggered:backend.stopFlash()}
     Timer {

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rory Voice Studio
+GenericName=Editor de voz
+Comment=Diseña voces de Kokoro y prueba perfiles locales para Rory
+Icon=audio-input-microphone
+Exec=sh -c "exec ~/.local/bin/rory-voice-studio"
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=Kokoro;Rory;voz;TTS;
+StartupWMClass=rory-voice-studio

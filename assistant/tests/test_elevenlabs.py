@@ -249,7 +249,7 @@ class ControllerTests(Base):
         self.enterContext(patch.object(engines.Recognizer, 'available', staticmethod(lambda model='kroko-es': False)))
         self.core = service.Core()
         self.core.settings.patch({'ai': {'simulate': True}, 'avatar': {'enabled': False},
-                                  'voice': {'spoken': True, 'el_voice_id': 'voz123'}})
+                                  'voice': {'spoken': True, 'tts_mode': 'auto', 'el_external_consent': True, 'el_voice_id': 'voz123'}})
         self.core.avatar.visible = False
         self.events = []
         self.core.emit = self.events.append

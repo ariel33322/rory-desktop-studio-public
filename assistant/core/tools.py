@@ -1,4 +1,5 @@
 """Interfaz para herramientas futuras con permisos explícitos. EN ESTA FASE NO HAY NINGUNA HABILITADA.
+(Las de solo lectura del modelo local son otra cosa, con su propia lista cerrada: core/agent.py.)
 
 Diseño:
   - Cada herramienta declara un nivel de riesgo y un permiso (`permission`).

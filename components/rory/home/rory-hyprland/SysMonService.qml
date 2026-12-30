@@ -18,8 +18,24 @@ Item {
     // Detailed views (processes, Rory) ask for the costlier process scan.
     property bool wantProcesses: false
     property bool wantRory: false
-    readonly property bool running: (monitorShown || overlayShown) && !disabledByTest
+    // Rory System Monitor Studio on the desktop: a third consumer that asks only
+    // for the sensor categories its design shows, each at its own rate.
+    property bool studioShown: false
+    property var studioNeed: []
+    property var studioRates: ({})
+    property int studioInterval: 1000
+    property var designer: null
+    readonly property bool legacyConsumers: monitorShown || overlayShown
+    readonly property bool wanted: monitorShown || overlayShown || studioShown
+    readonly property bool running: wanted && !disabledByTest
     property bool disabledByTest: Quickshell.env("RORY_SYSMON_DISABLED") === "1"
+    // The process follows "running" once bindings settle: swapping one consumer
+    // for another (a wallpaper composition for the original overlay) never
+    // stops and restarts the collector in between.
+    property bool procRunning: false
+    function syncRunning() { procRunning = wanted }
+    onWantedChanged: Qt.callLater(syncRunning)
+    Component.onCompleted: syncRunning()
 
     readonly property alias settings: prefs
     Settings {
@@ -59,19 +75,34 @@ Item {
     }
 
     // Effective interval: the performance profile may slow the graphs down.
-    readonly property int interval: prefs.followProfile ? Math.max(prefs.interval, DecorBus.perf.graphInterval) : prefs.interval
+    readonly property int interval: !legacyConsumers && studioShown ? studioInterval
+        : prefs.followProfile ? Math.max(prefs.interval, DecorBus.perf.graphInterval) : prefs.interval
     readonly property var command: {
         const base = Qt.resolvedUrl("scripts/rory-sysmon.py").toString().replace("file://", "")
         return ["python3", "-u", decodeURIComponent(base), JSON.stringify(service.config())]
     }
     function config() {
+        // The original views read everything at their usual pace (need: null).
+        const limited = !legacyConsumers && studioShown
         return {interval: interval, procs: wantProcesses, rory: roryNeeded || wantProcesses,
-            procEvery: interval >= 2000 ? 1 : 2, gpuEvery: interval >= 2000 ? 1 : 2}
+            procEvery: interval >= 2000 ? 1 : 2, gpuEvery: interval >= 2000 ? 1 : 2,
+            need: limited ? studioNeed.filter(c => c !== "rory") : null, rates: limited ? studioRates : {}}
     }
-    function push() { if (proc.running) proc.write(JSON.stringify(config()) + "\n") }
+    property string lastConfig: ""
+    function push() {
+        if (!proc.running) return
+        const text = JSON.stringify(config())
+        if (text === lastConfig) return
+        lastConfig = text
+        proc.write(text + "\n")
+    }
     onIntervalChanged: push()
+    onStudioNeedChanged: push()
+    onStudioRatesChanged: push()
+    onLegacyConsumersChanged: push()
     onWantProcessesChanged: push()
     readonly property bool roryNeeded: wantRory || (overlayShown && prefs.overlayMetrics.split(",").includes("rory"))
+        || (studioShown && studioNeed.indexOf("rory") >= 0)
     onRoryNeededChanged: push()
 
     property var hello: null
@@ -181,11 +212,11 @@ Item {
     Process {
         id: proc
         command: service.command
-        running: service.running
+        running: service.procRunning && !service.disabledByTest
         stdinEnabled: true
         stdout: SplitParser { onRead: line => service.ingest(line) }
         stderr: StdioCollector { id: errors }
-        onStarted: { service.error = ""; service.lastSampleAt = 0 }
+        onStarted: { service.error = ""; service.lastSampleAt = 0; service.lastConfig = JSON.stringify(service.config()) }
         onExited: code => {
             if (service.running && code !== 0) service.error = errors.text.trim().split("\n").pop() || ("El proceso de muestreo terminó con código " + code)
             if (!service.running) { service.sample = null; DecorBus.instrument = false }

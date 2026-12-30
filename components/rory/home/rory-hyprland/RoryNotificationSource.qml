@@ -8,7 +8,11 @@ Item {
     id: source
     required property bool enabledReceiver
     property string receiverStatus: "disabled"
+    // Enlace opcional con Rory Assistant (RoryAssistantLink); su apartado no depende del receptor ni de clear()
+    property var rory: null
+    property var roryOptions: null
     property var arrival: ({})
+    signal arrived(var note)                 // aviso nuevo (no los que se conservan al recargar)
     readonly property var notifications: (receiver.item as NotificationServer)?.trackedNotifications.values ?? []
     function timeFor(note) { return arrival[note.id] ?? null }
     function clear() { for (const note of [...notifications]) note.dismiss() }
@@ -34,7 +38,7 @@ Item {
         onExited: code => {
             if (!source.enabledReceiver) return
             try {
-                const names = JSON.parse(reply.text).data.flat()
+                const names = JSON.parse(reply.text).data[0]   // el motor de Qt no tiene Array.flat()
                 if (code !== 0) {
                     source.receiverStatus = "unavailable"
                 } else if (names.includes("org.freedesktop.Notifications")) {
@@ -81,6 +85,7 @@ Item {
                 if (!note.lastGeneration) next[note.id] = new Date()
                 source.arrival = next
                 note.tracked = true
+                if (!note.lastGeneration) source.arrived(note)
             }
         }
     }

@@ -10,7 +10,13 @@ PanelWindow {
     id: center
     required property ShellScreen output
     required property var config
-    readonly property var paint:Theme.center(config)
+    readonly property var paint: config.theme === "crimson"
+        ? Object.assign({}, config, {
+            width: Math.min(config.width, 460),
+            height: Math.min(config.height, 700),
+            spacing: Math.min(config.spacing, 9)
+        })
+        : Theme.center(config)
     readonly property bool sakura:paint.theme==="sakura"
     required property SystemState services
     required property bool open
@@ -58,9 +64,9 @@ PanelWindow {
     Rectangle {
         id:card
         width:Math.max(1,Math.min(center.paint.width,center.width-16))
-        readonly property int gutter:Math.round(Math.max(center.sakura ? 10 : 14,center.sakura ? Math.min(12,width*.032) : Math.min(36,width*.054)))
-        readonly property int header:Math.round(center.sakura ? 29 : Math.max(32,Math.min(42,width*.066)))
-        readonly property int footer:center.paint.decorative ? Math.max(gutter,center.sakura ? 23 : 30) : gutter
+        readonly property int gutter:Math.round(Math.max(center.sakura ? 10 : 14,center.sakura ? Math.min(12,width*.032) : Math.min(22,width*.054)))
+        readonly property int header:Math.round(center.sakura ? 29 : 38)
+        readonly property int footer:center.paint.decorative ? Math.max(gutter,center.sakura ? 23 : 34) : gutter
         readonly property real naturalHeight: controlBody.implicitHeight+header+footer
         height:Math.max(1,Math.min(center.paint.height,center.height-y-8,naturalHeight))
         objectName:"crimsonCard"

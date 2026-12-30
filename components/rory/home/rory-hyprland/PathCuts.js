@@ -33,10 +33,13 @@ function runs(cuts){
 }
 function mask(cuts,count){const intervals=runs(cuts);return Array.from({length:count},(_,i)=>intervals.some(span=>i/count>=span.start-1e-10 && i/count<span.end-1e-10))}
 function interpolate(a,b,t){const w=(t-a.t)/Math.max(1e-10,b.t-a.t);return {x:a.x+(b.x-a.x)*w,y:a.y+(b.y-a.y)*w,nx:a.nx+(b.nx-a.nx)*w,ny:a.ny+(b.ny-a.ny)*w,t:t}}
-function pointAt(points,t){
+// Open paths (a straight line or a partial set of edges) end at their last bar instead of
+// closing back to the first one.
+function pointAt(points,t,open){
  if(!points.length)return {x:0,y:0,nx:0,ny:-1,t:t}
  const first=Object.assign({},points[0],{t:points[0].t===undefined ? 0 : points[0].t})
  if(t<=first.t)return first
+ if(open && t>=points[points.length-1].t)return Object.assign({},points[points.length-1])
  for(let i=1;i<=points.length;i++){
   const a=points[i-1],b=i<points.length ? points[i] : Object.assign({},first,{t:1})
   if(t<=b.t+1e-10)return interpolate(a,b,t)

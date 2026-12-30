@@ -46,7 +46,7 @@ const originals = {
 }
 
 const limits = {
-    iconSize: [12, 32], buttonSize: [24, 48], statusSpacing: [0, 24],
+    iconSize: [12, 32], buttonSize: [24, 48], statusSpacing: [0, 24], scale: [.5, 2],
     workspaceSize: [20, 40], workspaceText: [9, 22], workspaceSpacing: [0, 20],
     titleSize: [9, 22], clockSize: [10, 26], dateSize: [7, 16],
     hoverMs: [0, 400], hoverScale: [1, 1.3],
@@ -64,11 +64,14 @@ function defaults() {
         showWorkspaces: true, showWindowIcon: true, showWindowTitle: true, showOrnament: true,
         showNetwork: true, showBluetooth: true, showAudio: true, showBattery: true,
         showClock: true, showDate: true, showPower: true, showSeparators: true,
+        showUpdates: false,   // Rory Update Center: opcional, apagado de fábrica (junto a la campana)
         order: statusModules.slice(),
         actions: {network: "auto", bluetooth: "auto", audio: "auto", battery: "panel",
             notifications: "panel", clock: "none", power: "panel"},
         audioWheel: false, hoverOpen: false, hoverOpenDelay: 350,
         iconSize: 21, buttonSize: 34, statusSpacing: 8,
+        // Escala de las partes de la barra principal en el motor modular (1 = tamaño de los ajustes).
+        scale: 1,
         workspaceSize: 28, workspaceText: 15, workspaceSpacing: 7,
         titleSize: 14, clockSize: 17, dateSize: 10,
         hoverMs: 120, hoverScale: 1,
@@ -89,8 +92,8 @@ function defaults() {
 // Keys restored by each "Restaurar" button. Colors are restored per theme.
 const categories = {
     modules: ["showWorkspaces", "showWindowIcon", "showWindowTitle", "showOrnament", "showNetwork",
-        "showBluetooth", "showAudio", "showBattery", "showClock", "showDate", "showPower", "showSeparators",
-        "order", "actions", "audioWheel", "hoverOpen", "hoverOpenDelay", "iconSize", "buttonSize",
+        "showBluetooth", "showAudio", "showBattery", "showClock", "showDate", "showPower", "showSeparators", "showUpdates",
+        "order", "actions", "audioWheel", "hoverOpen", "hoverOpenDelay", "iconSize", "buttonSize", "scale",
         "statusSpacing", "workspaceSize", "workspaceText", "workspaceSpacing", "titleSize", "clockSize",
         "dateSize", "hoverMs", "hoverScale"],
     appearance: ["opacity", "radius", "borderWidth", "innerBorder", "padding", "height", "sideMargin",
@@ -115,6 +118,16 @@ const presets = {
 }
 
 function copy(value) { return JSON.parse(JSON.stringify(value)) }
+
+// Medidas de las partes multiplicadas por la escala (solo para dibujar; nunca se guarda).
+const scaledKeys = ["iconSize", "buttonSize", "workspaceSize", "workspaceText", "workspaceSpacing", "titleSize", "clockSize", "dateSize"]
+function scaleOf(style) { const k = style && typeof style.scale === "number" ? style.scale : 1; return Math.max(limits.scale[0], Math.min(limits.scale[1], k)) }
+function scaled(style, k) {
+    if (k === 1) return style
+    const out = Object.assign({}, style)
+    for (const key of scaledKeys) out[key] = Math.max(1, Math.round(style[key] * k))
+    return out
+}
 function isColor(value) { return value === "" || /^#[0-9a-f]{6}$/i.test(value) }
 
 // Validates one value. Returns the normalized value or throws.

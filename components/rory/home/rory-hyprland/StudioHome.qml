@@ -39,7 +39,7 @@ ColumnLayout {
         return profile.name + (manager && manager.dirty ? " · con cambios" : "")
     }
     function play() {
-        for (const card of [wallpapersCard, clockCard, audioCard, associationsCard, taskbarCard, phoneCard, decorationsCard, performanceCard, monitorCard, settingsCard]) card.play()
+        for (const card of [wallpapersCard, clockCard, audioCard, associationsCard, taskbarCard, phoneCard, decorationsCard, performanceCard, aiCard, updatesCard, monitorCard, settingsCard]) card.play()
         if (ui.theme === "sakura" && (studio.sakuraDecoration?.animation ?? true)) petal.fall()
     }
 
@@ -221,6 +221,32 @@ ColumnLayout {
             symbol: "gauge"
             status: "Perfil " + Kit.profileLabels[Kit.profileIds.indexOf(DecorBus.perf.profile)] + (DecorBus.perf.reasons.length ? " · " + DecorBus.perf.reasons.join(", ") : "")
             onClicked: home.open("performance")
+        }
+        StudioCard {
+            id: aiCard
+            objectName: "homeCard_aiMonitor"
+            Layout.fillWidth: true
+            appearDelay: 168
+            title: S.section("aiMonitor").label
+            description: S.section("aiMonitor").description
+            symbol: "sparkle"
+            readonly property var svc: home.studio ? home.studio.aiMonitor : null
+            status: svc ? svc.combined.label : "No disponible"
+            statusTone: svc && svc.failure ? "warn" : "info"
+            onClicked: home.open("aiMonitor")
+        }
+        StudioCard {
+            id: updatesCard
+            objectName: "homeCard_updates"
+            Layout.fillWidth: true
+            appearDelay: 171
+            title: S.section("updates").label
+            description: S.section("updates").description
+            symbol: "download"
+            readonly property var svc: home.studio ? home.studio.updates : null
+            status: svc ? svc.statusLabel : "No disponible"
+            statusTone: svc && (svc.status === "error") ? "warn" : "info"
+            onClicked: home.open("updates")
         }
         StudioCard {
             id: monitorCard

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rory Thermal Control
+Comment=Temperaturas, consumo y ventilación
+Icon=temperature-symbolic
+Exec=sh -c "exec ~/.local/bin/rory-thermal"
+Terminal=false
+Categories=System;Monitor;
+StartupWMClass=rory-thermal-control

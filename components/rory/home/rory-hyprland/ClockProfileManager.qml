@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQml
 import "StudioProfiles.js" as Profiles
 import "WallpaperIdentity.js" as Wallpaper
+import "ClockStudio.js" as Studio
 
 QtObject {
     id: manager
@@ -41,6 +42,7 @@ QtObject {
         // Added fields receive defaults; malformed old fields still fail validation.
         const additions = Object.assign({}, settings.outlineDefaults, {
             elementsData: "",
+            studioData: "",
             customWidth: 0,
             customHeight: 0,
             fontFamily: "Noto Sans",
@@ -78,6 +80,8 @@ QtObject {
         }
         if (value.outlineColor && !/^#[0-9a-fA-F]{6}$/.test(value.outlineColor)) throw new Error("Color de contorno inválido")
         if (value.elementsData && !settings.readElements(value.elementsData)) throw new Error("Elementos de reloj inválidos")
+        // Studio designs are normalized; a damaged design is rejected instead of half-loaded.
+        if (value.studioData) value.studioData = JSON.stringify(Studio.normalize(value.studioData))
         return value
     }
     function commit(doc) {
@@ -108,6 +112,22 @@ QtObject {
                 commit(doc)
             }
         } catch(e) { fail(e) }
+    }
+    // Import / export of whole designs (snapshot + studio document + animations).
+    function exportText(id) {
+        const p = catalog ? Profiles.find(catalog, id) : null
+        return p ? Studio.exportProfile(p.name, p.snapshot) : Studio.exportProfile("Reloj actual", settings.snapshot())
+    }
+    function importText(text) {
+        try {
+            controller.finishPendingInputs()
+            const raw = Studio.readProfile(text)
+            const snapshot = validate(Profiles.clone(raw.snapshot))
+            const doc = Profiles.clone(catalog)
+            const id = Profiles.add(doc, Profiles.uniqueName(doc, raw.name), snapshot)
+            commit(doc)
+            return id
+        } catch (e) { fail(e); return "" }
     }
     function profileName(id) { const p = catalog ? Profiles.find(catalog,id) : null; return p ? p.name : "Perfil no disponible" }
     function createProfile(name) {

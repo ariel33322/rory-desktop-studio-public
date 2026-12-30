@@ -25,12 +25,14 @@
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="12" cy="12" r="2.6" stroke="currentColor" stroke-width="1.5" fill="none"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="M19 11.5 12 18.5a4.6 4.6 0 0 1-6.5-6.5l7.4-7.4a3.1 3.1 0 0 1 4.4 4.4l-7.3 7.3a1.5 1.5 0 0 1-2.2-2.2L14.6 7" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-zin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="m16 16 4 4M8.5 11h5M11 8.5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-zout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="m16 16 4 4M8.5 11h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></symbol>
     <symbol id="sigil" viewBox="0 0 32 32">
-      <path d="M16 2v28" stroke="currentColor" stroke-width="1.4"/>
-      <path d="M16 4c-6 1.5-9.5 5.5-10 11 3-2.6 6.4-3.6 10-3.4" stroke="currentColor" stroke-width="1.4" fill="none"/>
-      <path d="M16 4c4 1 6.4 3.4 7 6.6-2.2-1-4.6-1.3-7-1" stroke="currentColor" stroke-width="1.2" fill="none"/>
-      <path d="M13 22h6M14 26l2 2 2-2" stroke="currentColor" stroke-width="1.2" fill="none"/>
-      <circle cx="16" cy="17" r="1.6" fill="currentColor"/>
+      <path d="M6 15V3.5l7 5.2c2-.5 4-.5 6 0l7-5.2V15c1.4 7-3.6 12.5-10 12.5S4.6 22 6 15Z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/>
+      <path d="M9.5 16.5c1.3 1.5 3 1.5 4.3 0M18.2 16.5c1.3 1.5 3 1.5 4.3 0" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+      <path d="M14.7 21h2.6L16 22.6Z" fill="currentColor"/>
     </symbol>
     <symbol id="filigree" viewBox="0 0 34 34">
       <path d="M2 32V10C2 5.6 5.6 2 10 2h22" stroke="#a3122f" stroke-width="1" fill="none" opacity="0.9"/>
@@ -53,8 +55,8 @@
     <div class="brand">
       <svg class="sigil"><use href="#sigil"/></svg>
       <div class="title-block">
-        <div class="name" id="pname">RORY MERCURY</div>
-        <div class="status-line" title=""><span class="status-dot" id="sdot"></span><span id="stext">conectando…</span></div>
+        <div class="name" id="pname">RORY ARMIDEL</div>
+        <div class="status-line" title=""><button class="emo-ind" id="emoind" hidden title="Estado emocional de Rory"></button><span class="status-dot" id="sdot"></span><span id="stext">conectando…</span></div>
       </div>
       <div class="hbtns">
         <button class="icon-btn" id="b-settings" title="Ajustes"><svg><use href="#i-gear"/></svg></button>
@@ -63,6 +65,7 @@
     </div>
     <div class="rule"><span>◆</span></div>
   </header>
+  <div class="emo-pop" id="emopop" hidden></div>
 
   <div class="convbar">
     <button class="icon-btn" id="b-convs" title="Conversaciones"><svg><use href="#i-menu"/></svg></button>
@@ -74,13 +77,44 @@
   <main id="log"></main>
 
   <footer>
+    <div class="screen-ask" id="screen-ask" role="group" aria-labelledby="screen-ask-t" hidden>
+      <b id="screen-ask-t">¿Dejar que Rory vea tu escritorio?</b>
+      <p>Mirará solo cuando le preguntes. Lee los nombres de las ventanas y su texto; no ve las imágenes ni los videos de la pantalla. Para que mire una imagen, adjúntala. No guarda capturas y no se las envía a Google. Su respuesta sí queda en el chat. El permiso termina solo, o al cerrar el chat.</p>
+      <div><button class="btn primary" type="button" data-min="5">Permitir 5 min</button><button class="btn" type="button" data-min="30">Permitir 30 min</button><button class="btn" type="button" data-min="0">Ahora no</button></div>
+    </div>
+    <div class="screen-on" id="screen-on" hidden>
+      <i aria-hidden="true"></i><span role="status">Rory puede ver tu escritorio</span><time id="screen-left"></time>
+      <button class="btn small" id="b-screen-stop" type="button">Detener</button>
+    </div>
+    <div class="screen-ask" id="game-ask" role="group" aria-labelledby="game-ask-t" hidden>
+      <b id="game-ask-t">¿Dejar que Rory vea tu partida?</b>
+      <p>Mientras juegues, enviará a <b>Gemini, de Google</b>, imágenes de la ventana que elijas, con todo lo que se vea en ella (también chats y nombres). En directo envía una imagen cada dos segundos y gasta más cuota e internet. No se guardan en tu PC. Si cambias de ventana, se pausa.</p>
+      <label>Juego<select class="inp" id="game-win"></select></label>
+      <div class="game-row">
+        <label>Mira<select class="inp" id="game-every"><option value="-1" selected>En directo</option><option value="30">Cada 30 s</option><option value="60">Cada minuto</option><option value="120">Cada 2 min</option><option value="0">Solo si se lo pido</option></select></label>
+        <label>Durante<select class="inp" id="game-min"><option value="30">30 min</option><option value="60" selected>1 hora</option><option value="120">2 horas</option></select></label>
+      </div>
+      <div class="game-row"><label class="switch"><input type="checkbox" id="game-voice">Con voz</label><label class="switch"><input type="checkbox" id="game-bubble">Con globitos</label></div>
+      <p>Super+G la detiene · Super+Mayús+G, «comenta esto»</p>
+      <div><button class="btn primary" type="button" id="b-game-start">Permitir y empezar</button><button class="btn" type="button" id="b-game-no">Ahora no</button></div>
+    </div>
+    <div class="screen-on" id="game-on" hidden>
+      <i aria-hidden="true"></i><span role="status"></span><time id="game-left"></time>
+      <button class="btn small" id="b-game-stop" type="button">Detener</button>
+    </div>
+    <div class="att-strip" id="atts" hidden></div>
+    <div class="att-note" id="attnote" hidden></div>
     <div class="composer">
+      <button class="icon-btn attach" id="b-attach" type="button" title="Adjuntar imágenes y documentos"><svg><use href="#i-clip"/></svg></button>
       <textarea id="input" rows="1" placeholder="Escribe a Rory…" spellcheck="true"></textarea>
       <button class="send" id="b-send" title="Enviar (Intro)"><svg><use href="#i-send"/></svg></button>
     </div>
     <div class="voicebar">
       <button class="btn" id="b-mic" type="button">Micrófono</button>
       <button class="btn" id="b-speaker" type="button" aria-pressed="false">Voz</button>
+      <button class="btn" id="b-avatar" type="button" aria-pressed="false" title="Mostrar a Rory en el escritorio">Avatar</button>
+      <button class="btn" id="b-screen" type="button" aria-pressed="false" title="Dar permiso a Rory para ver tu escritorio">Ver escritorio</button>
+      <button class="btn" id="b-game" type="button" aria-pressed="false" title="Que Rory vea tu partida y la comente (Super+G)">Ver partida</button>
       <button class="btn" id="b-voice-stop" type="button" hidden>Cancelar</button>
       <span id="voice-state" role="status"></span>
     </div>
@@ -88,7 +122,32 @@
   </footer>
 
   <div class="scrim" id="scrim"></div>
+  <div class="dropzone" id="dropzone"><div><svg><use href="#i-clip"/></svg><span>Suelta los archivos para adjuntarlos</span></div></div>
+  <div class="lightbox" id="lightbox" hidden>
+    <div class="lb-stage" id="lb-stage"><img id="lb-img" alt="" draggable="false"></div>
+    <div class="lb-bar">
+      <span class="lb-name" id="lb-name"></span>
+      <button class="icon-btn" id="lb-prev" title="Anterior (←)"><svg><use href="#i-back"/></svg></button>
+      <span class="lb-count" id="lb-count"></span>
+      <button class="icon-btn lb-next" id="lb-next" title="Siguiente (→)"><svg><use href="#i-back"/></svg></button>
+      <button class="icon-btn" id="lb-zout" title="Alejar (−)"><svg><use href="#i-zout"/></svg></button>
+      <span class="lb-zoom" id="lb-zoom">100 %</span>
+      <button class="icon-btn" id="lb-zin" title="Acercar (+)"><svg><use href="#i-zin"/></svg></button>
+      <button class="icon-btn" id="lb-fit" title="Ajustar (0) · doble clic alterna 1:1"><svg><use href="#i-fit"/></svg></button>
+      <button class="icon-btn" id="lb-close" title="Cerrar (Esc)"><svg><use href="#i-close"/></svg></button>
+    </div>
+  </div>
 
+  <dialog id="doc-view" aria-labelledby="doc-view-title">
+    <header><strong id="doc-view-title"></strong><button type="button" class="icon-btn" id="doc-close" aria-label="Cerrar">×</button></header>
+    <div id="doc-view-body"></div>
+    <footer>
+      <button type="button" class="btn" id="doc-prev">Anterior</button>
+      <span id="doc-page"></span>
+      <button type="button" class="btn" id="doc-next">Siguiente</button>
+      <button type="button" class="btn" id="doc-ask" hidden>Preguntar</button>
+    </footer>
+  </dialog>
   <aside class="drawer left" id="d-convs">
     <div class="drawer-head"><h2>CONVERSACIONES</h2>
       <button class="icon-btn" id="b-new2" title="Nueva"><svg><use href="#i-plus"/></svg></button></div>

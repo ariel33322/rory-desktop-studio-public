@@ -15,7 +15,7 @@ ShellRoot {
     property var failures:[]
     function verify(value,message){if(!value)throw new Error(message || "verify failed")}
     function compare(actual,expected,message){if(actual!==expected)throw new Error((message || "compare")+": expected "+JSON.stringify(expected)+", got "+JSON.stringify(actual))}
-    function descendants(root){let items=[root];for(const child of (root.children || []))items=items.concat(descendants(child));return items}
+    function descendants(root,items){items=items || [];items.push(root);const children=root.children || [];for(let i=0;i<children.length;i++)descendants(children[i],items);return items}
     function named(root,name){const item=descendants(root).find(item=>item.objectName===name);verify(!!item,"Missing UI control: "+name);return item}
     function expand(root){for(const item of descendants(root))if(item.expanded!==undefined && item.title!==undefined)item.expanded=true}
     function visibleControl(root,name){const item=named(root,name);verify(item.visible && item.enabled,"Inaccessible UI control: "+name);return item}
@@ -81,12 +81,15 @@ ShellRoot {
         compare(count.label,"Número de barras")
         const field=named(count,"numericValue")
         field.forceActiveFocus();field.text="240";field.textEdited();field.editingFinished()
-        compare(wallpaper.visualizerBarCount,240,"bar count UI → settings")
-        compare(history.snapshot().visualizerBarCount,240)
+        const baseCount=wallpaper.visualizerBarCount
+        verify(baseCount!==240)
+        compare(history.document.layers.find(layer=>layer.id==="main").counts.radial,240,"bar count UI → layer")
         // Verify actual controls dispatch per-layer edits without changing another layer.
         visibleControl(layers,"addLayer").clicked()
         const other=layers.currentId
         verify(other!=="main");layers.select("main");expand(layers)
+        compare(wallpaper.visualizerBarCount,baseCount,"a layer's count leaves the base alone")
+        compare(Geometry.effectiveCount(wallpaper,history.document.layers.find(layer=>layer.id===other)),baseCount,"and the other layers")
         const before=Profiles.signature(history.document.layers.find(layer=>layer.id===other))
         visibleControl(layers,"bars_length").valueEdited(81)
         compare(history.document.layers.find(layer=>layer.id==="main").params.bars.length,81)
@@ -218,7 +221,7 @@ ShellRoot {
         }
         wallpaper.setVisualizerVisibility(true)
         menuItem(audioBar,"saveManagedProfile").triggered()
-        compare(audio.activeProfile.snapshot.visualizerBarCount,240)
+        compare(JSON.parse(audio.activeProfile.snapshot.visualizerLayersV2).layers.find(layer=>layer.id==="main").counts.radial,240)
         const beforeAudio=Profiles.signature(audio.catalog.profiles)
         clock.timeSize=98
         verify(Quickshell.screens.length > 0, "offscreen needs a virtual screen")
@@ -396,11 +399,13 @@ ShellRoot {
         layers.selectShared()
     }
     function compact(){
+        layers.select("main")
         visibleControl(layers,"visualizerBarCount")
+        verify(named(layers,"visualizerBarCount").width>0)
+        layers.selectShared()
         visibleControl(layers,"selectSharedGeometry")
         for(const key of ["localGeometry","local_visualizerWidth","local_visualizerHeight"])visibleControl(layers,key)
         verify(layers.width>0 && layers.width<=host.width,"compact panel must fit the window: panel="+layers.width+", window="+host.width)
-        verify(named(layers,"visualizerBarCount").width>0)
         const gallery=descendants(workspace).find(item=>typeof item.choose==="function")
         verify(gallery.gallery.some(path=>gallery.localUrl(path)===linkedUrl),"gallery scanner must return the fixture image: "+gallery.wallpaperFolder+" / "+JSON.stringify(gallery.gallery))
         history.editLinear({length:320,height:60,count:48,x:30,y:70,inset:12})
@@ -424,8 +429,8 @@ ShellRoot {
         console.log("UI inventory: bars, geometry, position, representations, color, audio, glow, animations, cuts, particles, profiles; wide and compact layouts")
     }
     function restart(){
-        compare(wallpaper.visualizerBarCount,240,"bar count persisted across process restart")
-        compare(audio.activeProfile.snapshot.visualizerBarCount,240)
+        compare(history.document.layers.find(layer=>layer.id==="main").counts.radial,240,"bar count persisted across process restart")
+        compare(JSON.parse(audio.activeProfile.snapshot.visualizerLayersV2).layers.find(layer=>layer.id==="main").counts.radial,240)
         const savedCuts=JSON.parse(audio.activeProfile.snapshot.visualizerLayersV2).layers.find(layer=>layer.id==="main").cuts
         const expectedCuts={baseVisible:true,intervals:[{start:.0625,length:.125,visible:false},{start:.09375,length:.0625,visible:true}]}
         compare(Profiles.signature(savedCuts),Profiles.signature(expectedCuts),"deletion persisted in the linked profile")

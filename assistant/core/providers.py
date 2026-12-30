@@ -4,17 +4,21 @@
         ('text', str) | ('usage', dict)
     p.check() -> (disponible: bool, motivo: str)
 
-`messages` usa siempre el formato interno [{'role': 'system'|'user'|'assistant', 'content': str}].
-Ningún adaptador ejecuta herramientas ni comandos: solo intercambia texto.
+`messages` usa siempre el formato interno [{'role': 'system'|'user'|'assistant', 'content': str, 'images'?: [...]}].
+`images` (6.2-C.1) son descriptores de core/attachments; cada adaptador los convierte a su formato multimodal.
+p.vision(model) -> (True | False | None, motivo): None = no se puede confirmar (se trata como «no ve»).
+Ningún adaptador ejecuta herramientas ni comandos: solo intercambia texto e imágenes.
 """
+import hashlib
+import ipaddress
 import json
 import random
 import re
 import threading
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
-from . import net, secrets
+from . import attachments, net, secrets
 
 
 # Solo para pruebas automáticas en el mismo proceso (no accesible por IPC ni por configuración):
@@ -49,12 +53,30 @@ def split_system(messages):
     merged = []
     for m in rest:                      # alterna roles (requisito de Anthropic y Gemini)
         if merged and merged[-1]['role'] == m['role']:
-            merged[-1] = {'role': m['role'], 'content': merged[-1]['content'] + '\n\n' + m['content']}
+            prev = merged[-1]
+            merged[-1] = {'role': m['role'], 'content': prev['content'] + '\n\n' + m['content']}
+            if prev.get('images') or m.get('images'):
+                merged[-1]['images'] = (prev.get('images') or []) + (m.get('images') or [])
         else:
             merged.append(dict(m))
     while merged and merged[0]['role'] != 'user':
         merged.pop(0)
     return system, merged
+
+
+def openai_messages(messages):
+    """Formato de Chat Completions: las imágenes viajan como data URL junto al texto."""
+    out = []
+    for m in messages:
+        if m.get('images'):
+            parts = [{'type': 'image_url', 'image_url': {'url': f"data:{a['mime']};base64,{attachments.b64(a)}"}}
+                     for a in m['images']]
+            if m['content']:
+                parts.append({'type': 'text', 'text': m['content']})
+            out.append({'role': m['role'], 'content': parts})
+        else:
+            out.append({'role': m['role'], 'content': m['content']})
+    return out
 
 
 class Provider:
@@ -65,6 +87,9 @@ class Provider:
 
     def __init__(self, settings):
         self.settings = settings
+
+    def vision(self, model):
+        return False, f'{self.label} no admite imágenes'
 
     def key(self):
         return secrets.get(self.id) if self.needs_key else None
@@ -82,8 +107,13 @@ class Provider:
         if cancel.is_set():
             raise net.NetError('cancelled', 'cancelado')
         s = net.Stream(*a, **kw)
-        watcher = threading.Thread(target=lambda: (cancel.wait(), s.cancel()), daemon=True)
-        watcher.start()
+        def watch():
+            while not s.closed.wait(0.1):
+                if cancel.is_set():
+                    s.cancel()
+                    return
+
+        threading.Thread(target=watch, daemon=True).start()
         return s
 
 
@@ -110,6 +140,19 @@ class Gemini(CloudProvider):
 
     def models(self):
         return ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
+
+    def vision(self, model):
+        name = (model or '').strip().removeprefix('models/')
+        if name.startswith('gemini-') and not re.search(r'(embedding|tts|image-generation|-live)', name):
+            return True, 'Gemini es multimodal'
+        return None, f'no se puede confirmar que «{name}» admita imágenes'
+
+    @staticmethod
+    def parts(m):
+        parts = [{'inlineData': {'mimeType': a['mime'], 'data': attachments.b64(a)}} for a in m.get('images') or []]
+        if m['content'] or not parts:
+            parts.append({'text': m['content']})
+        return parts
 
     @classmethod
     def model_id(cls, model):
@@ -190,7 +233,7 @@ class Gemini(CloudProvider):
             gen['thinkingConfig'] = {'thinkingLevel': 'MINIMAL'}
         elif model in {'gemini-2.5-flash', 'gemini-2.5-flash-lite'}:
             gen['thinkingConfig'] = {'thinkingBudget': 0}
-        body = {'contents': [{'role': 'model' if m['role'] == 'assistant' else 'user', 'parts': [{'text': m['content']}]} for m in msgs],
+        body = {'contents': [{'role': 'model' if m['role'] == 'assistant' else 'user', 'parts': self.parts(m)} for m in msgs],
                 'generationConfig': gen}
         if system:
             body['systemInstruction'] = {'parts': [{'text': system}]}
@@ -245,7 +288,7 @@ class OpenAICompatible(Provider):
 
     @_wrap
     def stream(self, messages, model, temperature, max_tokens, cancel):
-        body = {'model': model, 'messages': messages, 'stream': True, 'stream_options': {'include_usage': True},
+        body = {'model': model, 'messages': openai_messages(messages), 'stream': True, 'stream_options': {'include_usage': True},
                 'max_completion_tokens' if self.id == 'openai' else 'max_tokens': max_tokens}
         if not (self.id == 'openai' and re.match(r'^(o\d|gpt-5)', model or '')):
             body['temperature'] = temperature
@@ -282,6 +325,13 @@ class OpenAI(OpenAICompatible, CloudProvider):
     def models(self):
         return ['gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o-mini', 'gpt-5-mini']
 
+    def vision(self, model):
+        if re.match(r'^(gpt-4o|chatgpt-4o|gpt-4\.1|gpt-4\.5|gpt-5|o1(?!-mini)|o3|o4)', model or ''):
+            return True, 'modelo de OpenAI con visión'
+        if re.match(r'^gpt-3\.5', model or ''):
+            return False, f'{model} no admite imágenes'
+        return None, f'no se puede confirmar que «{model}» admita imágenes'
+
     check = CloudProvider.check
 
 
@@ -291,10 +341,29 @@ class Anthropic(CloudProvider):
     def models(self):
         return ['claude-haiku-4-5', 'claude-sonnet-4-5']
 
+    def vision(self, model):
+        if re.match(r'^claude-(3|haiku-4|sonnet-4|opus-4|[a-z]+-[4-9])', model or ''):
+            return True, 'Claude admite imágenes'
+        return None, f'no se puede confirmar que «{model}» admita imágenes'
+
+    @staticmethod
+    def blocks(msgs):
+        out = []
+        for m in msgs:
+            if m.get('images'):
+                c = [{'type': 'image', 'source': {'type': 'base64', 'media_type': a['mime'], 'data': attachments.b64(a)}}
+                     for a in m['images']]
+                if m['content']:
+                    c.append({'type': 'text', 'text': m['content']})
+                out.append({'role': m['role'], 'content': c})
+            else:
+                out.append({'role': m['role'], 'content': m['content']})
+        return out
+
     @_wrap
     def stream(self, messages, model, temperature, max_tokens, cancel):
         system, msgs = split_system(messages)
-        body = {'model': model, 'messages': msgs, 'max_tokens': max_tokens, 'temperature': min(temperature, 1.0), 'stream': True}
+        body = {'model': model, 'messages': self.blocks(msgs), 'max_tokens': max_tokens, 'temperature': min(temperature, 1.0), 'stream': True}
         if system:
             body['system'] = system
         s = self._open(cancel, 'POST', f'{self.root()}/v1/messages',
@@ -322,14 +391,13 @@ class Ollama(Provider):
 
     def __init__(self, settings, url=None, managed=None):
         super().__init__(settings)
-        self.url = url
+        self.url = settings['ai']['local']['ollama_url'] if url is None else url
         self.managed = managed          # engine.OllamaEngine o None
 
     def base(self):
-        base = self.url or self.settings['ai']['local']['ollama_url']
-        if self.managed and not net.loopback_url(base):
+        if self.managed and not net.loopback_url(self.url):
             raise ProviderError('bad_request', 'Ollama gestionado requiere una IP loopback')
-        return base
+        return self.url
 
     def check(self):
         if self.managed:
@@ -342,6 +410,18 @@ class Ollama(Provider):
         except Exception as e:  # noqa: BLE001
             return False, f'Ollama no responde ({e})'
 
+    _caps = {}
+
+    def vision(self, model):
+        key = (self.base(), model)
+        if key not in self._caps:
+            try:
+                d = net.Stream('POST', self.base() + '/api/show', {}, {'model': model}, timeout=2).json()
+                self._caps[key] = 'vision' in (d.get('capabilities') or [])
+            except Exception:  # noqa: BLE001
+                return None, 'no se pudo consultar a Ollama si el modelo admite imágenes'
+        return (True, 'el modelo de Ollama admite imágenes') if self._caps[key] else (False, f'«{model}» no admite imágenes')
+
     def models(self):
         try:
             d = net.Stream('GET', self.base() + '/api/tags', timeout=3).json()
@@ -352,14 +432,15 @@ class Ollama(Provider):
     @_wrap
     def stream(self, messages, model, temperature, max_tokens, cancel):
         loc = self.settings['ai']['local']
-        base = self.base()
         if self.managed:
             self.managed.ensure()
-        body = {'model': model, 'messages': messages, 'stream': True, 'think': False,
+        msgs = [{'role': m['role'], 'content': m['content'],
+                 **({'images': [attachments.b64(a) for a in m['images']]} if m.get('images') else {})} for m in messages]
+        body = {'model': model, 'messages': msgs, 'stream': True, 'think': False,
                 'keep_alive': f"{loc['idle_unload_s']}s",
                 'options': {'temperature': temperature, 'num_predict': max_tokens, 'num_ctx': loc['ctx'],
                             'num_thread': loc['threads']}}
-        s = self._open(cancel, 'POST', base + '/api/chat', {}, body, timeout=120)
+        s = self._open(cancel, 'POST', self.base() + '/api/chat', {}, body, timeout=120)
         for line in s.lines():
             if not line.strip():
                 continue
@@ -391,6 +472,12 @@ class LlamaCpp(OpenAICompatible):
 
     def key(self):
         return None
+
+    def vision(self, model):
+        from .engine import projector
+        if projector(model):
+            return True, 'Visión local con Qwen'
+        return False, 'Modelo sin proyector de visión'
 
     def check(self):
         return self.engine.check()
@@ -456,7 +543,7 @@ class LlamaCpp(OpenAICompatible):
         self.engine.busy(True)
         try:
             try:
-                prompt = self.render(messages)
+                prompt = None if any(m.get('images') for m in messages) else self.render(messages)
             except net.NetError:
                 prompt = None
             if prompt is None:             # servidor sin /apply-template: API de chat estándar
@@ -479,6 +566,9 @@ class CompatibleURL(OpenAICompatible):
     def key(self):
         return secrets.get('openai-compatible')
 
+    def vision(self, model):
+        return None, 'no se puede comprobar si el servidor compatible admite imágenes'
+
     def check(self):
         return (bool(self.base), 'configurado' if self.base else 'usa una URL HTTP local con IP loopback')
 
@@ -486,6 +576,36 @@ class CompatibleURL(OpenAICompatible):
         if not self.base:
             raise ProviderError('bad_request', 'El servidor compatible debe usar una IP loopback')
         yield from super().stream(messages, model, temperature, max_tokens, cancel)
+
+
+def image_destination(provider, model, via):
+    if provider.id in ('mock', 'llamacpp', 'manos'):
+        return {'label': provider.label, 'external': False, 'allowed': True}
+    if isinstance(provider, Ollama):
+        endpoint = provider.base()
+    elif isinstance(provider, OpenAICompatible):
+        endpoint = ENDPOINT_OVERRIDE.get(provider.id) or provider.base
+    elif isinstance(provider, CloudProvider):
+        endpoint = provider.root()
+    else:
+        return {'label': provider.label, 'external': True, 'allowed': False}
+    try:
+        url = urlsplit(endpoint)
+        hostname = url.hostname
+        port = url.port or (443 if url.scheme == 'https' else 80)
+        if not hostname or url.username or url.password or url.scheme not in ('http', 'https'):
+            raise ValueError()
+    except ValueError:
+        return {'label': provider.label, 'external': True, 'allowed': False}
+    try:
+        local = ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        local = False
+    if via == 'nube':
+        local = False
+    label = f'{provider.label} · {url.scheme}://{url.netloc} · {model}'
+    token = hashlib.sha256(json.dumps([provider.id, model, endpoint, via]).encode()).hexdigest()
+    return {'id': token, 'label': label, 'external': not local, 'allowed': local or url.scheme == 'https'}
 
 
 # ── simulado ────────────────────────────────────────────────────────────
@@ -497,8 +617,12 @@ class Mock(Provider):
     def models(self):
         return ['rory-simulada']
 
+    def vision(self, model):
+        return True, 'simulado (solo informa de las imágenes recibidas)'
+
     def stream(self, messages, model, temperature, max_tokens, cancel):
         user = next((m['content'] for m in reversed(messages) if m['role'] == 'user'), '')
+        user = user.split('\n[De tus otras conversaciones')[0]      # las marcas de prueba valen solo en este mensaje
         if '[[fallo-red]]' in user:
             raise ProviderError('network', 'fallo de red simulado')
         delay = 0.25 if '[[lento]]' in user else 0.012
@@ -516,7 +640,16 @@ class Mock(Provider):
         if '[[larga]]' in user:
             text += '\n\n' + '\n'.join(f'- Punto {i}: una frase de relleno para probar el desplazamiento.' for i in range(1, 25))
             text += '\n\n```python\nprint("hola desde Rory")\n```'
+        imgs = [a for m in messages for a in m.get('images') or []]
+        if imgs:                       # no «ve»: solo confirma lo que recibió, sin inventar contenido
+            last = next((m.get('images') or [] for m in reversed(messages) if m['role'] == 'user'), [])
+            text += (f"\n\nImágenes recibidas: {len(imgs)} en total, {len(last)} en este mensaje ("
+                     + ', '.join(f"{a['w']}×{a['h']} {a['mime'].split('/')[1]}" for a in last) + ').')
+            for a in imgs:
+                attachments.b64(a)     # comprueba que el archivo existe y se puede leer
         tag = {'emocion': emo, 'intensidad': 0.6, 'gesto': gesture}
+        if '[[hacer:' in user:
+            tag['hacer'] = user.split('[[hacer:')[1].split(']]')[0].split('|')
         if '[[recuerda]]' in user:
             tag['recordar'] = [{'tipo': 'preferencia', 'texto': 'Al usuario le gusta el té negro por la tarde'}]
         if '[[etiqueta-mala]]' in user:

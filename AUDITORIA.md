@@ -13,6 +13,9 @@ El alcance reúne el árbol modular público existente y el código activo autor
 | Red, Bluetooth, volumen, brillo y grabación | Se conserva el código de integración. Depende de hardware y servicios. Pendiente de validar sobre el escritorio. |
 | Capturas y grabación base | Se conservaron scripts y se habilita la integración de captura por consentimiento. Pendiente de captura real. |
 | Crimson Noir | Incluido con sus componentes y licencia. La interfaz y la integración manual de Super solo quedan pendientes de prueba real. |
+| Rory Thermal Control | Pruebas de sensores, alertas, ventilación e interfaz aprobadas con datos falsos. Fuera quedan las herramientas que escriben en el hardware, las capturas de sensores y los registros. Medido solo en un Dell G5 15 SE. |
+| Rory Voice Studio | Código y perfiles incluidos. Los pesos de Kokoro se descargan aparte con suma fijada. |
+| Centro de actualizaciones | Consulta y presentación incluidas. El servicio privilegiado se excluye. |
 | Infinite Desktop | Incluido con scripts y módulo Lua. Activación manual tras revisar conflictos. Pendiente de prueba real. |
 | Skwd-wall, Deck y Paper | Integración y plantilla incluidas. Binarios externos verificables con SHA‑256. Importación de los paquetes reales y arranque pendientes. |
 | Instalador y fondo de atajos | Instalación completa de archivos, personalizada, cancelación, actualización, reparación, restauración y desinstalación probadas en destinos temporales. Conflictos, reversión tras fallo y generación dinámica probados mediante datos de prueba. Aplicación del fondo, su restauración visual y arranque automático reales pendientes. |

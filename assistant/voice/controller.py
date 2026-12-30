@@ -10,7 +10,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager, suppress
 
 from core.behavior import NEUTRAL
-from . import elevenlabs, engines, wake
+from . import elevenlabs, engines, phonon, wake
 from .audio import FRAME_BYTES, FRAME_MS, Endpoint, Phrases, mouth_frames, rms
 
 DEMO = 'Hola, soy Rory. Puedo conversar contigo incluso sin conexión. ¿De qué hablamos hoy?'
@@ -403,7 +403,7 @@ class Voice:
     async def respond(self, job, cfg):
         """Frases en orden. La siguiente se sintetiza mientras suena la actual (sin huecos de síntesis)."""
         gen, _, queue = job
-        ahead = following = None
+        ahead = following = speaking = None
         try:
             phrase = await queue.get()
             while phrase is not None and not gen.cancel.is_set():
@@ -422,15 +422,15 @@ class Voice:
                 following = None
                 phrase = nxt
         finally:
-            for task in (ahead, following):
+            for task in (speaking, ahead, following):
                 if task and not task.done():
                     task.cancel()
                     with suppress(asyncio.CancelledError, Exception):
                         await task
                 elif task is ahead and task and not task.cancelled() and not task.exception():
-                    job = task.result()[0]
-                    if isinstance(job, elevenlabs.Job):
-                        await job.stop()
+                    queued = task.result()[0]
+                    if isinstance(queued, (elevenlabs.Job, phonon.Job)):
+                        await queued.stop()
             if self.job is job:
                 self.job = None
 
@@ -490,13 +490,28 @@ class Voice:
             configured = self.eleven.configured() and cfg['el_voice_id']
             if mode == 'online' or (configured and not cfg['el_fallback']):
                 raise ValueError(why)
+        if cfg['engine'] == 'piper' and cfg['voice'] == 'phonon-ximena':
+            job = phonon.Job(phrase, cfg.get('threads', 1), cfg.get('phonon_gain_db', 0.0))
+            try:
+                await job.started.wait()
+            except asyncio.CancelledError:
+                await job.stop()
+                raise
+            if job.first_ms is not None:
+                return job, phonon.RATE, None, time.monotonic() - t0
+            await job.stop()
+            self.log('Phonon sin audio. Respaldo Piper', str(job.error))
+            cfg = dict(cfg, voice='es_MX-claude-high')
         synthesize = self.piper.synthesize if cfg['engine'] == 'piper' else engines.espeak
         pcm, rate, alignment = await synthesize(phrase, cfg)
         return pcm, rate, alignment, time.monotonic() - t0
 
     async def play_stream(self, job, cfg, gen, t0):
         """Reproduce mientras descarga: cada fragmento PCM va al reproductor y a los visemas del avatar."""
-        rate = elevenlabs.RATE
+        local = isinstance(job, phonon.Job)
+        provider = 'phonon' if local else 'elevenlabs'
+        rate = phonon.RATE if local else elevenlabs.RATE
+        aligner = elevenlabs.Aligner(rate) if local else job.aligner
         mouth = elevenlabs.Mouth(rate, cfg['volume'])
         frames = []
         collected = bytearray()
@@ -519,8 +534,8 @@ class Voice:
                                 break
                             _, pcm, alignment = item
                             aligned = aligned or bool(alignment)
-                            job.aligner.add(alignment, len(pcm) // 2)
-                            frames.extend(mouth.add(pcm, job.aligner.phonemes))
+                            aligner.add(alignment, len(pcm) // 2)
+                            frames.extend(mouth.add(pcm, aligner.phonemes))
                             collected.extend(pcm)
                             if pcm:
                                 proc.stdin.write(pcm)
@@ -543,7 +558,7 @@ class Voice:
                         if gen and self.core.avatar.visible and self.core.director.state != 'conversación':
                             pose = asyncio.create_task(self.core.director.speaking())
                         self.core.emit({'ev': 'voice.playback', 'ms': round((stamp - t0) * 1000),
-                                        'provider': 'elevenlabs'})
+                                        'provider': provider})
                     while index < len(frames) and frames[index][0] <= pos:
                         last, index = frames[index], index + 1
                     offset, name, weight = last
@@ -568,9 +583,13 @@ class Voice:
                     await pose
             if gen and self.core.avatar.visible:
                 await self.core.avatar.command('voice-mouth', timeout=0.10, name='', weight=0)
-        self.core.emit({'ev': 'voice.synthesis', 'provider': 'elevenlabs', 'ms': job.first_ms,
+        self.core.emit({'ev': 'voice.synthesis', 'provider': provider, 'ms': job.first_ms,
                         'wait_ms': round((time.monotonic() - t0) * 1000), 'audio_ms': round(len(collected) * 500 / rate),
                         'aligned': aligned, 'credits': job.credits})
+        if local:
+            if job.error:
+                raise ValueError('Se interrumpió Phonon') from job.error
+            return
         err = job.error
         if err and err.kind != 'cancelled':
             # Cortado a mitad: lo ya sonado no se repite; las frases siguientes usan el respaldo si procede.
@@ -590,7 +609,7 @@ class Voice:
         finally:
             if audio and not audio.done():
                 audio.cancel()
-        if isinstance(pcm, elevenlabs.Job):
+        if isinstance(pcm, (elevenlabs.Job, phonon.Job)):
             if gen and gen.cancel.is_set():
                 await pcm.stop()
                 return

@@ -4,11 +4,12 @@ project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 scratch=$(mktemp -d /tmp/rory-crimson-tests.XXXXXX)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cp "$project/"*.qml "$project/"*.js "$scratch/"
-cp -R "$project/decor" "$project/monitor" "$scratch/"
+cp -R "$project/decor" "$project/edit" "$project/monitor" "$scratch/"
 for dir in assets audio-layers audio-particles visualizer-layers studio-profiles; do
     cp -R "$project/$dir" "$scratch/"
 done
 cp "$project/tests/tst_crimson.qml" "$scratch/shell.qml"
+cp "$project/tests/BarPanelShim.qml" "$scratch/"
 mkdir -m 700 "$scratch/runtime" "$scratch/scripts"
 # Rendering tests never write hardware. Their helper provides only a mock lease.
 cat > "$scratch/scripts/crimson-control.py" <<'PY'
@@ -27,6 +28,12 @@ python3 - "$scratch" <<'PY'
 from pathlib import Path
 import re, sys
 base = Path(sys.argv[1])
+# Rory Bar Studio: la superficie de cada barra sobre el sustituto de PanelWindow.
+bs = base / 'BarSurface.qml'
+src = bs.read_text().replace('PanelWindow {', 'BarPanelShim {', 1)
+src = re.sub(r'(?m)^    screen: output\n', '', src)
+src = re.sub(r'(?m)^    WlrLayershell\.[^\n]*\n', '', src)
+bs.write_text(src)
 for filename in ('TaskbarPanel.qml', 'CrimsonCenter.qml', 'RoryBar.qml'):
     p = base / filename
     source = p.read_text().replace('PanelWindow {', 'Window {')

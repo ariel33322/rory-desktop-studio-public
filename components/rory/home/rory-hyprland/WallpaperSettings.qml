@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import "GeometryEngine.js" as Geometry
+import "CavaFrame.js" as CavaFrame
 import QtQuick
 import QtCore
 import Quickshell
@@ -24,7 +25,11 @@ Item {
     property alias visualizerEnabled: saved.visualizerEnabled
     readonly property string linearDefaults: JSON.stringify(Geometry.linearDefaults())
     property alias visualizerLinearData: linearPreferences.data
-    readonly property var visualizerLinear: Geometry.linearConfig(visualizerLinearData) || Geometry.linearDefaults()
+    // A malformed stored value is never rewritten here: the raw text stays in the INI, the
+    // defaults are only used for drawing and the reason is shown in the editor.
+    readonly property var visualizerLinearParse: Geometry.linearParse(visualizerLinearData)
+    readonly property var visualizerLinear: visualizerLinearParse.config || Geometry.linearDefaults()
+    readonly property string visualizerLinearError: visualizerLinearParse.error
     readonly property bool spectrumEffect: visualizerEffect === "radial" || visualizerEffect === "linear"
     property alias visualizerEffect: saved.visualizerEffect
     property alias visualizerIntensity: saved.visualizerIntensity
@@ -103,9 +108,61 @@ Item {
     readonly property bool visualizerAudioActive: effectiveVisualizerEnabled && !visualizerTestMode
         && spectrumEffect
     onVisualizerAudioActiveChanged: {
+        cavaRetry.stop()
+        cavaRetryPending = false
+        cavaFailures = 0
         if (!visualizerAudioActive) {
             spectrum = []
             visualizerStatus = ""
+        }
+    }
+    // CAVA lifecycle. A stopped or silent stream never leaves the last frame on screen: the
+    // spectrum is cleared on exit and when no valid frame arrives for cavaStaleMs. While the
+    // visualizer stays enabled, an exited CAVA is restarted with a bounded, cancellable backoff.
+    readonly property int cavaBands: 96              // must match bars= in assets/cava-rory.conf
+    property var cavaCommand: ["cava", "-p", Qt.resolvedUrl("assets/cava-rory.conf").toString().replace("file://", "")]
+    property var cavaRetryDelays: [1000, 2000, 4000, 8000, 16000, 30000]
+    property int cavaStaleMs: 1000
+    property bool cavaRetryPending: false
+    property int cavaFailures: 0
+    property int cavaRestarts: 0
+    property int cavaDroppedFrames: 0
+    property double cavaLastFrame: 0
+    readonly property bool cavaWanted: visualizerAudioActive && !cavaRetryPending
+    function cavaExited(code) {
+        spectrum = []
+        cavaLastFrame = 0
+        if (!visualizerAudioActive)
+            return
+        const reason = code !== 0 ? (cavaErrors.text.trim() || "CAVA no pudo iniciar la captura de PipeWire.")
+            : "CAVA se detuvo."
+        if (cavaFailures >= cavaRetryDelays.length) {
+            visualizerStatus = reason + " Sin más reintentos: desactiva y activa el visualizador para volver a intentarlo."
+            cavaRetryPending = true
+            return
+        }
+        const delay = cavaRetryDelays[cavaFailures]
+        cavaFailures++
+        visualizerStatus = reason + " Reintento en " + Math.round(delay / 1000) + " s."
+        cavaRetryPending = true
+        cavaRetry.interval = delay
+        cavaRetry.restart()
+    }
+    Timer {
+        id: cavaRetry
+        repeat: false
+        onTriggered: if (root.visualizerAudioActive) { root.cavaRestarts++; root.cavaRetryPending = false }
+    }
+    Timer {
+        id: cavaWatchdog
+        interval: Math.max(100, root.cavaStaleMs / 2)
+        repeat: true
+        running: cava.running && root.visualizerAudioActive
+        onTriggered: {
+            if (root.spectrum.length && Date.now() - root.cavaLastFrame > root.cavaStaleMs) {
+                root.spectrum = []
+                root.visualizerStatus = "CAVA no envía datos válidos."
+            }
         }
     }
     readonly property bool referenceImageActive: {
@@ -130,22 +187,25 @@ Item {
 
     Process {
         id: cava
-        command: ["cava", "-p", Qt.resolvedUrl("assets/cava-rory.conf").toString().replace("file://", "")]
-        running: root.visualizerAudioActive
+        command: root.cavaCommand
+        running: root.cavaWanted
         stdout: SplitParser {
             onRead: line => {
-                const values = line.trim().split(";").map(value => Number(value))
-                if (root.visualizerAudioActive && values.length >= 8 && values.every(value => Number.isFinite(value))) {
-                    root.spectrum = values
-                    root.visualizerStatus = "Audio PipeWire activo"
+                if (!root.visualizerAudioActive)
+                    return
+                const values = CavaFrame.parse(line, root.cavaBands)
+                if (!values) {
+                    root.cavaDroppedFrames++
+                    return
                 }
+                root.spectrum = values
+                root.cavaLastFrame = Date.now()
+                root.cavaFailures = 0
+                root.visualizerStatus = "Audio PipeWire activo"
             }
         }
         stderr: StdioCollector { id: cavaErrors }
-        onExited: code => {
-            if (root.effectiveVisualizerEnabled && code !== 0)
-                root.visualizerStatus = cavaErrors.text.trim() || "CAVA no pudo iniciar la captura de PipeWire."
-        }
+        onExited: code => root.cavaExited(code)
     }
 
     // The new keys have their own Settings object so older keys are read

@@ -159,7 +159,7 @@ hl.curve("almostLinear",   { type = "bezier", points = { {0.5, 0.5},   {0.75, 1}
 hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1}     } })
 
 -- Default springs
-hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, dampening = 24.21279333 })
+hl.curve("easy",           { type = "spring", mass = 1, stiffness = 238.1191, damping = 24.21279333 })
 
 hl.animation({ leaf = "global",        enabled = true,  speed = 10,   bezier = "default" })
 hl.animation({ leaf = "border",        enabled = true,  speed = 5.39, bezier = "easeOutQuint" })
@@ -281,6 +281,29 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -c backlight set
 
 hl.bind("CTRL + ALT + T", hl.dsp.exec_cmd("ghostty"))
 hl.bind("ALT + F4", hl.dsp.window.close())
+-- Rory Thermal Control: abre, muestra u oculta (Super + O).
+hl.bind(mainMod .. " + O", hl.dsp.exec_cmd([["$HOME/.local/bin/rory-thermal"]]))
+-- Modos del escritorio (Super + M) e historial del portapapeles (Super + V).
+hl.bind(mainMod .. " + M", hl.dsp.global("rory:modos"))
+hl.bind(mainMod .. " + V", hl.dsp.global("rory:portapapeles"))
+-- Alt + Tab con miniaturas: al soltar Alt izquierdo se va a la ventana elegida.
+do
+    local eligiendo = false
+    local function mover(paso)
+        return function()
+            eligiendo = true
+            hl.dispatch(hl.dsp.global("rory:ventana-" .. paso))
+        end
+    end
+    hl.bind("ALT + Tab", mover("siguiente"), { repeating = true })
+    hl.bind("ALT + SHIFT + Tab", mover("anterior"), { repeating = true })
+    hl.on("input.keyboard.key", function(key, _, state)
+        if eligiendo and state == 0 and key == 64 then -- Alt izquierdo en XKB.
+            eligiendo = false
+            hl.dispatch(hl.dsp.global("rory:ventana-elegir"))
+        end
+    end)
+end
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("dolphin"))
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd("brave"))
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })

@@ -12,6 +12,8 @@ FRAME_BYTES = RATE * FRAME_MS // 1000 * 2
 # id → (motor, locutor, etiqueta). Orden: primero las femeninas que funcionan en tiempo real en este equipo
 # (tests/results/fase5-tts.json). La voz definitiva la elige el usuario escuchándolas.
 VOICES = {
+    'phonon-ximena': ('phonon', None, 'Ximena · México · Gradium Phonon 40M'),
+    'ef_dora': ('kokoro', None, 'Dora · español (Kokoro)'),
     'es_MX-claude-high': ('piper', None, 'Claude · México · femenina (Piper)'),
     'es_ES-sharvard-medium': ('piper', None, 'Sharvard F · España · femenina (Piper)'),
     'supertonic-f1': ('supertonic', 0, 'Supertonic 3 · femenina 1'),

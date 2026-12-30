@@ -666,6 +666,12 @@ ShellRoot {
             blockLoading: true
             blockWrites: true
             printErrors: false
+            // Rory Desktop Studio may change it (phone profile per desktop
+            // wallpaper): only the image changes; the phone is neither opened,
+            // closed nor re-animated.
+            watchChanges: true
+            onFileChanged: reload()
+            onLoaded: { const url = text().trim(); if (url !== phoneWindow.wallpaperUrl.toString()) phoneWindow.wallpaperUrl = url }
             onSaveFailed: phoneWindow.showNotice("No se pudo guardar el fondo")
         }
         FileView {
@@ -674,6 +680,12 @@ ShellRoot {
             blockLoading: true
             blockWrites: true
             printErrors: false
+            // Rory Desktop Studio may change it (phone profile per desktop
+            // wallpaper): only the image changes; the phone is neither opened,
+            // closed nor re-animated.
+            watchChanges: true
+            onFileChanged: reload()
+            onLoaded: { const url = text().trim(); if (url !== phoneWindow.lockWallpaperUrl.toString()) phoneWindow.lockWallpaperUrl = url }
             onSaveFailed: phoneWindow.showNotice("No se pudo guardar el fondo de bloqueo")
         }
 

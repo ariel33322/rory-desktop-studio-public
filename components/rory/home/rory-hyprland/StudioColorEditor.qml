@@ -13,6 +13,8 @@ ColumnLayout {
  property real brightness:1
  property bool choosing:false
  property string inputError:""
+ // Optional RGB readout next to the HEX value (the field already accepts rgb(R,G,B) input).
+ property bool showRgb:false
  signal colorEdited(string color)
  function hex(n){return Math.round(n*255).toString(16).padStart(2,"0")}
  function parse(text){
@@ -43,6 +45,8 @@ ColumnLayout {
    Keys.onEscapePressed:event=>{cancel();event.accepted=true}
   }
  }
+ Text {Layout.fillWidth:true;visible:control.showRgb && control.parse(control.value)!=="";color:"#b7a6b0";font.pixelSize:11
+  text:{const c=control.parse(control.value);return c ? "RGB "+[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).join(", ")+" · admite #RRGGBB o rgb(R,G,B)" : ""}}
  Text {Layout.fillWidth:true;visible:control.inputError!=="";text:control.inputError;wrapMode:Text.WordWrap;color:"#e6a6bc";font.pixelSize:11}
  StudioSection {title:"Selector de color y paleta";expanded:false;framed:false
   Rectangle {Layout.fillWidth:true;Layout.preferredHeight:110;radius:5;clip:true

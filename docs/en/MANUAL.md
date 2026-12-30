@@ -12,6 +12,9 @@ PipeWire sends input to a lightweight detector and a local recognizer. Transcrip
 
 | Use | Dependencies |
 |---|---|
+| Thermal Control | PySide6, `jq`, `flock`, `notify-send` and `power-profiles-daemon`. |
+| Voice Studio | PySide6, FFmpeg with Rubber Band, Assistant and `rory-setup-dora` (x86_64). |
+| Documents, images and music in Assistant | Pillow, websockets, Poppler, Tesseract, FFmpeg, ripgrep, `yt-dlp`, `mpv`, `grim` and `playerctl`. |
 | Studio | Hyprland, Quickshell, Qt 6 Declarative/SVG, Python and `busctl`. Lua integration was originally tested on Hyprland 0.57. |
 | Crimson Noir | Studio requirements, XDG utilities and Qt plugins for the enabled features. |
 | Assistant / Avatar | Python 3.12+, PyGObject, Pycairo, GTK 3, GtkLayerShell 0.1, WebKitGTK 4.1, Soup 3, Wayland with layer-shell. |
@@ -32,6 +35,23 @@ Without `--atajos` and `--inicio-automatico`, the installer leaves `hyprland.lua
 Open Studio from the bar to edit themes, clocks, bars and decorations. Settings and profiles stay local. Audio, network, power and brightness panels depend on the tools you install. The visualizer uses CAVA and PipeWire. Adjust layers and particles in Studio or reduce animations under compositor load.
 
 Crimson Noir opens independently with `qs -n -d -p "$HOME/crimson-noir/shell.qml"`. Open the phone with `qs ipc -p "$HOME/crimson-noir/shell.qml" call crimsonNoir open`. Studio can edit its layout, animations, theme, home and lock wallpapers, and shared decorations. The performance monitor reads process and system data locally. Keep its overlay disabled when it is unnecessary. The Hyprland examples, Infinite Desktop and Skwd are optional. Skwd integration requires an explicit import of packages with pinned provenance.
+
+| Shortcut | Action |
+|---|---|
+| Super+M | Modes: normal, game, study, cinema and night |
+| Super+V | Clipboard history |
+| Alt+Tab | Window switcher with thumbnails |
+| Super+O | Show or hide Thermal Control |
+
+Add them with `--atajos`. Game mode runs `~/.config/rory-hyprland/modo-juego.sh` if you create it.
+
+## Rory Thermal Control
+
+Open it with `rory-thermal`. It shows temperatures, power, active limits, fans and history, and alerts you when something runs too hot. Values your machine does not report appear as "—". Adjust the alerts in Configuración: the defaults come from a Ryzen 7 4800H and an RX 5600M. Automatic cooling is off by default and only requests `power-profiles-daemon` profiles. Curves are drafts and are not applied.
+
+## Rory Voice Studio
+
+Run `rory-setup-dora` once, then open `rory-voice-studio`. Choose a language, voice and style, compare A and B, and save profiles. **Aplicar a Rory** asks for confirmation, and **Ajustes → Restaurar respaldo** reverts the change. All synthesis is offline.
 
 ## Avatars and wallpapers
 
@@ -58,7 +78,7 @@ Local synthesis works once its assets are installed. Auto mode can fall back to 
 
 ## Security and privacy
 
-Local sockets restrict access to the user. Local AI and speech inference workers run in a network namespace. API keys stay in Secret Service when available or a private file. Microphone and synthesis have independent controls. ElevenLabs receives phrases for speech synthesis. Gemini receives text and context when selected. Model output does not execute system commands. Desktop controls invoke local programs in response to user actions.
+Local sockets restrict access to the user. Local AI and speech inference workers run in a network namespace. API keys stay in Secret Service when available or a private file. Microphone and synthesis have independent controls. ElevenLabs receives phrases for speech synthesis. Gemini receives text and context when selected. Model output does not execute system commands. Desktop actions come from a closed list (open, close, music, volume, brightness, modes) and can be disabled in Settings.
 
 Keep profiles, logs, SQLite databases, personal wallpapers, keys, voice IDs and screenshots with private content out of issue reports. Use synthetic data for reproductions.
 

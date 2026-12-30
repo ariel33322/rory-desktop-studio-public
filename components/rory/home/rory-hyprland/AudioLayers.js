@@ -3,8 +3,11 @@
 .import "WaveEngine.js" as Waves
 .import "AnimationEngine.js" as Animation
 .import "PathCuts.js" as Cuts
+.import "GeometryEngine.js" as Geometry
 .import "Representation.js" as Representation
 .import "LayerGeometry.js" as LayerGeometry
+.import "BarAppearance.js" as Appearance
+.import "BarTilt.js" as Tilt
 
 function defaults(id) {
     return { id: id, enabled: true, color: "#f15b78", opacity: 65,
@@ -87,7 +90,7 @@ function transform(points, cx, cy, imageScale, layer) {
         const ny = point.nx * sin + point.ny * cos
         return { x: cx + x * cos - y * sin + nx * layer.offset * imageScale,
             y: cy + x * sin + y * cos + ny * layer.offset * imageScale,
-            nx: nx, ny: ny, angle: point.angle, t:point.t }
+            nx: nx, ny: ny, angle: point.angle, t:point.t, limit:point.limit }
     })
 }
 
@@ -108,6 +111,7 @@ function checkNumber(value, label, low, high) {
 function waveDefaults() {
     return { mode: "continuous", amplitude: 18, thickness: 2.2, speed: 1,
         sensitivity: 100, spatial: 1, temporal: 55, intensity: 55, direction: 1, fluidness:0, density:100,
+        echoes: 5, spread: 34, cycles: 3, mirror: false, fill: 0, accentEnabled: false, accent: "#ffd5a1",
         glowEnabled: false, glow: 5, glowIntensity: 42, glowSensitivity: 100, glowSmoothing: 62 }
 }
 function layerV2(id) {
@@ -137,6 +141,19 @@ function readV2(encoded) {
         const defaults = layerV2(source.id)
         source.cuts=Cuts.validate(source.cuts)
         source.geometry=LayerGeometry.validate(source.geometry)
+        // Optional advanced bar appearance; absent keys stay absent (original look preserved).
+        if(source.appearance!==undefined)source.appearance=Appearance.normalize(source.appearance)
+        if(source.colorSpans!==undefined)source.colorSpans=Appearance.normalizeSpans(source.colorSpans)
+        // Optional bar inclination; absent = 0°, base pivot, one-way growth (original geometry).
+        if(source.tilt!==undefined)source.tilt=Tilt.normalize(source.tilt)
+        // Optional own number of bars per mode; absent = the design's base count.
+        if(source.counts!==undefined){
+         if(!source.counts || typeof source.counts!=="object" || Array.isArray(source.counts))throw new Error("Cantidad de barras de capa inválida")
+         for(const mode of ["radial","linear"])if(source.counts[mode]!==undefined){
+          checkNumber(source.counts[mode],"Cantidad de barras de capa",24,384)
+          if(!Number.isInteger(source.counts[mode]))throw new Error("La cantidad de barras debe ser entera")
+         }
+        }
         source.animation=Object.assign(Animation.defaults(),source.animation || {})
         const animation=source.animation
         if(typeof animation.enabled!=="boolean" || ["none","pulse","rotate","breathe","sway"].indexOf(animation.mode)<0 || (animation.direction!==1 && animation.direction!==-1))throw new Error("Animación inválida")
@@ -159,7 +176,10 @@ function readV2(encoded) {
          readV2({version:2,order:["main"],layers:[probe]})
         }
         for (const spec of [["intensity",0,100],["length",0,300],["thickness",0.1,24],["gap",0,20]]) checkNumber(bars[spec[0]],"Barras "+spec[0],spec[1],spec[2])
-        if (["sparks","dust","orbit"].indexOf(particles.mode)<0) throw new Error("Modo de partículas inválido")
+        for(const spec of [["echoes",1,8],["spread",0,160],["cycles",1,16],["fill",0,100]])checkNumber(waves[spec[0]],"Ondas "+spec[0],spec[1],spec[2])
+        if(!Number.isInteger(waves.echoes) || !Number.isInteger(waves.cycles))throw new Error("Repeticiones y ondulaciones deben ser enteras")
+        if(typeof waves.mirror!=="boolean" || typeof waves.accentEnabled!=="boolean" || !/^#[0-9a-fA-F]{6}$/.test(waves.accent))throw new Error("Simetría o segundo color de onda inválidos")
+        if (Particles.types.indexOf(particles.mode)<0) throw new Error("Modo de partículas inválido")
         for (const spec of [["maximum",8,192],["size",0.5,8],["speed",0,240],["sensitivity",0,250],["life",0.2,6],["dispersion",0,180],["intensity",0,100]])
             checkNumber(particles[spec[0]],"Partículas "+spec[0],spec[1],spec[2])
         if (!Number.isInteger(particles.maximum)) throw new Error("Máximo de partículas debe ser entero")
@@ -244,12 +264,13 @@ function particleConfig(layer) {
     return cfg
 }
 function barStyle(layer) {
-    return Object.assign({},layer.params.bars,{style:layer.styles.bars,id:layer.id,color:layer.common.color,opacity:layer.common.opacity,scale:layer.common.scale})
+    return Object.assign({},layer.params.bars,{style:layer.styles.bars,id:layer.id,color:layer.common.color,opacity:layer.common.opacity,scale:layer.common.scale,
+        appearance:layer.appearance,colorSpans:layer.colorSpans,tilt:layer.tilt})
 }
 function transformV2(points,cx,cy,scale,c) {
     if(c.scale===1 && c.rotation===0 && c.normalOffset===0 && c.x===0 && c.y===0)return points
     return transform(points,cx,cy,scale,{scale:c.scale,rotation:c.rotation,offset:c.normalOffset})
-        .map(point=>({x:point.x+c.x*scale,y:point.y+c.y*scale,nx:point.nx,ny:point.ny,angle:point.angle,t:point.t}))
+        .map(point=>({x:point.x+c.x*scale,y:point.y+c.y*scale,nx:point.nx,ny:point.ny,angle:point.angle,t:point.t,limit:point.limit}))
 }
 
 function legacyParticleSeed(doc){
@@ -283,4 +304,18 @@ function legacySettings(settings,persisted){
  for(const key of ["visualizerColor","visualizerOpacity","visualizerIntensity","visualizerGlowEnabled","visualizerGlow","visualizerGlowIntensity","visualizerGlowSensitivity","visualizerGlowSmoothing","visualizerBarLength","visualizerBarThickness","visualizerBarGap"])
   result[key]=persisted && persisted[key]!==undefined ? persisted[key] : settings[key]
  return result
+}
+
+// A bars layer that follows the shared linear path (as opposed to its own radial geometry).
+function followsLine(settings,layer) {
+    return settings.visualizerEffect==="linear" && layer.type==="bars" && (!layer.geometry || layer.geometry.inherited)
+}
+// The one definition of a linear layer's bars: renderer and cut editor both call this, so the
+// path, order, count and indices they use are identical by construction.
+function lineGeometry(config,width,height,count,common) {
+    const layout=Geometry.linearLayout(config,width,height,count)
+    // Full screen edges are anchored to the screen: the figure-oriented layer transform (position,
+    // scale, rotation, normal offset) would move them off the edges, so it does not apply there.
+    if(layout.frame.sides)return {layout:layout,points:layout.points}
+    return {layout:layout,points:transformV2(layout.points,layout.center.x,layout.center.y,1,common)}
 }

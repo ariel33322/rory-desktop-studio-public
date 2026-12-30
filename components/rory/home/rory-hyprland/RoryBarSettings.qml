@@ -34,6 +34,14 @@ Item {
         try { return store(Style.reset(config, category, theme)) }
         catch (e) { error = String(e.message || e); return false }
     }
+    // Sustituye todos los ajustes (validados; lo desconocido o inválido vuelve a su valor original).
+    function replace(next) {
+        try {
+            const clean = Style.read(next)
+            if (JSON.stringify(clean) === JSON.stringify(config)) return true
+            return store(clean)
+        } catch (e) { error = String(e.message || e); return false }
+    }
     function applyPreset(name) {
         try { return store(Style.preset(config, name)) }
         catch (e) { error = String(e.message || e); return false }

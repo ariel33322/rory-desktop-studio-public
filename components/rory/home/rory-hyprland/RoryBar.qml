@@ -8,7 +8,9 @@ import Quickshell.Wayland
 import "RoryTheme.js" as Theme
 import "SakuraDecoration.js" as Sakura
 import "RoryBarStyle.js" as Style
+import "BarPanelOwnership.js" as PanelOwnership
 import "decor"
+import "edit"
 
 PanelWindow {
     id: bar
@@ -31,9 +33,62 @@ PanelWindow {
     readonly property bool pinned:!style.autohide && !(style.hideFullscreen && !!coverage && coverage.isCovered(modelData?.name ?? "","rorybar"))
     // Studio keeps the bar shown while it is being edited on this output.
     readonly property bool previewing:(!!sakuraStudio?.roryBarPreview || sakuraStudio?.decorPreview==="rorybar") && sakuraStudio.targetScreen===modelData
-    readonly property bool holdOpen:pinned || previewing
+    readonly property var registeredPanel: services.panelOwner
+    readonly property bool registeredPanelOpen: PanelOwnership.belongsToMainBar(registeredPanel?.visible, registeredPanel?.sourceOutput, registeredPanel?.sourceMainBar, modelData)
+    readonly property bool internalPanelOpen: controls.visible || registeredPanelOpen
+    readonly property bool holdOpen:pinned || previewing || deskHere || internalPanelOpen
     onHoldOpenChanged:holdOpen ? showBar(false) : scheduleHide()
-    Component.onCompleted:if(holdOpen)showBar(false)
+    onRegisteredPanelOpenChanged: registeredPanelOpen ? showBar(false) : scheduleHide()
+    Connections {
+        target: bar.registeredPanel
+        ignoreUnknownSignals: true
+        function onVisibleChanged() {
+            if (PanelOwnership.belongsToMainBar(bar.registeredPanel?.visible, bar.registeredPanel?.sourceOutput, bar.registeredPanel?.sourceMainBar, bar.modelData)) bar.showBar(false)
+            else bar.scheduleHide()
+        }
+    }
+    Component.onCompleted:{ if(holdOpen)showBar(false); if(deskHere)EditBus.register(deskAdapter) }
+    // Rory Bar Studio · edición común sobre el escritorio. Con otro editor abierto
+    // (reloj, monitor, barras…), RoryBar se mantiene visible y un clic sobre ella o
+    // sobre una de sus partes abre la barra principal en Rory Bar Studio con esa
+    // parte seleccionada (ningún indicador ejecuta su acción mientras tanto). Sus
+    // partes también sirven de referencia para las guías y el ajuste magnético.
+    readonly property bool deskHere: EditBus.editing && EditBus.sameScreen(EditBus.screen, modelData)
+    onDeskHereChanged: if (deskHere) EditBus.register(deskAdapter); else EditBus.unregister(deskAdapter)
+    readonly property var deskParts: ({workspaces: workspaceStrip, separator: workspaceSeparator, windowIcon: activeIcon, title: windowTitle,
+        ornament: identity, network: networkButton, bluetooth: bluetoothButton, audio: audioButton, battery: batteryButton,
+        notifications: notificationButton, assistant: roryButton, updates: updatesButton, statusSeparator: statusSeparator, clock: clockBox, power: powerButton})
+    function deskRect(item) { const p = item.mapToItem(bar.contentItem, 0, 0); return {x: p.x, y: p.y, w: item.width, h: item.height} }
+    function deskPartAt(x, y) {
+        for (const part in deskParts) {
+            const it = deskParts[part]
+            if (!it || !it.visible || it.opacity <= 0 || it.width <= 0) continue
+            const p = it.mapFromItem(bar.contentItem, x, y)
+            if (p.x >= 0 && p.y >= 0 && p.x <= it.width && p.y <= it.height) return "rorybar-" + part
+        }
+        return "rorybar"
+    }
+    QtObject {
+        id: deskAdapter
+        readonly property string component: "mainbar"
+        readonly property var screen: bar.modelData
+        readonly property bool current: true
+        function editItems() {
+            if (!bar.visible || bar.bodyProgress <= 0) return []
+            const f = bar.deskRect(frame)
+            const out = [{key: "mainbar:rorybar", component: "mainbar", id: "rorybar", name: "Barra principal (RoryBar)", x: f.x, y: f.y, w: f.w, h: f.h, locked: false, hidden: false}]
+            for (const part in bar.deskParts) {
+                const it = bar.deskParts[part]
+                if (!it || !it.visible || it.opacity <= 0 || it.width <= 0) continue
+                const r = bar.deskRect(it)
+                out.push({key: "mainbar:rorybar-" + part, component: "mainbar", id: "rorybar-" + part, name: part, x: r.x, y: r.y, w: r.w, h: r.h, locked: false, hidden: false})
+            }
+            return out
+        }
+        function selectIds(ids, additive) { if (EditBus.barStore) EditBus.barStore.select("rorybar", ids) }
+        function selectedIds() { const s = EditBus.barStore; return s && s.bar && s.bar.main ? s.selection.slice() : [] }
+        function canDo(action, ids) { return false }
+    }
     // Positions of the status items following style.order. Items keep their
     // parent (reparenting would drop the Canvas texture of hidden glyphs).
     readonly property real statusSpacing:narrow ? Math.round(style.statusSpacing * 3 / 8) : style.statusSpacing
@@ -42,6 +97,14 @@ PanelWindow {
             notifications:notificationButton,clock:clockBox,power:powerButton}
         const order=(style.order ?? Style.statusModules).filter(id=>items[id])
         for(const id of Style.statusModules) if(!order.includes(id))order.push(id)
+        // Icono permanente de Rory Assistant: siempre junto a la campana (fuera del orden configurable de módulos)
+        items.rory=roryButton
+        order.splice(order.indexOf("notifications")+1,0,"rory")
+        // Rory Update Center (opcional): justo antes de la campana
+        items.aiMonitor=aiButton
+        order.splice(order.indexOf("notifications"),0,"aiMonitor")
+        items.updates=updatesButton
+        order.splice(order.indexOf("notifications"),0,"updates")
         const clockAt=order.indexOf("clock")
         order.splice(clockAt>0 ? clockAt : 1,0,"separator")
         items.separator=statusSeparator
@@ -157,7 +220,7 @@ PanelWindow {
     readonly property bool crimsonOnOutput: !!crimson?.visible && crimson.output===modelData
     onCrimsonOnOutputChanged: if(crimsonOnOutput)showBar(false);else scheduleHide()
     onCrimsonConfigChanged: if(!crimsonConfig?.enabled)crimson?.release(bar)
-    Component.onDestruction: crimson?.release(bar)
+    Component.onDestruction: { EditBus.unregister(deskAdapter); crimson?.release(bar) }
     function openCrimson() {
         if(!crimsonConfig?.enabled || !crimson)return
         if(crimsonOnOutput)crimson.close()
@@ -199,7 +262,7 @@ PanelWindow {
     property real gardenProgress: 0
     property bool requestedVisible: false
     readonly property bool pointerInBar: edgeHover.hovered || bodyHover.hovered
-        || [networkButton, bluetoothButton, audioButton, batteryButton, notificationButton, powerButton]
+        || [networkButton, bluetoothButton, audioButton, batteryButton, notificationButton, roryButton, aiButton, updatesButton, powerButton]
             .some(button => button.hovered || button.pressed)
 
     onPointerInBarChanged: {
@@ -225,12 +288,12 @@ PanelWindow {
     }
 
     function scheduleHide() {
-        if (!pointerInBar && !controls.visible && !crimsonOnOutput && !previewHold.running && !holdOpen) hideDelay.restart()
+        if (!pointerInBar && !internalPanelOpen && !crimsonOnOutput && !previewHold.running && !holdOpen) hideDelay.restart()
         else hideDelay.stop()
     }
 
     function hideBar() {
-        if (controls.visible || crimsonOnOutput || previewHold.running || holdOpen) return
+        if (internalPanelOpen || crimsonOnOutput || previewHold.running || holdOpen) return
         sakuraMotion.stop()
         requestedVisible = false
         reveal.stop()
@@ -253,7 +316,7 @@ PanelWindow {
         id: hideDelay
         interval: bar.style.hideDelay
         onTriggered: {
-            if (!bar.pointerInBar && !controls.visible && !bar.crimsonOnOutput) bar.hideBar()
+            if (!bar.pointerInBar && !bar.internalPanelOpen && !bar.crimsonOnOutput && !bar.holdOpen) bar.hideBar()
         }
     }
 
@@ -412,6 +475,21 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 9
 
+                Rectangle {
+                    visible: bar.services.screenRecording
+                    implicitWidth: 48
+                    implicitHeight: 20
+                    radius: 10
+                    color: "#a10b30"
+                    Accessible.name: "Grabando pantalla"
+                    Text {
+                        anchors.centerIn: parent
+                        text: "● REC"
+                        color: "white"
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                }
                 Flickable {
                     id: workspaceStrip
                     visible: bar.style.showWorkspaces
@@ -454,6 +532,7 @@ PanelWindow {
                 }
 
                 Rectangle {
+                    id: workspaceSeparator
                     Layout.preferredWidth: 1
                     Layout.preferredHeight: 18
                     visible: bar.style.showSeparators && bar.style.showWorkspaces && bar.workspaces.length > 0 && bar.width >= 560
@@ -472,6 +551,7 @@ PanelWindow {
                 }
 
                 Text {
+                    id: windowTitle
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     opacity: bar.style.showWindowTitle ? 1 : 0
@@ -651,6 +731,62 @@ PanelWindow {
                         }
                     }
 
+                    StatusButton {
+                        id: aiButton
+                        module: "aiMonitor"
+                        objectName: "roryBarAiIndicator"
+                        readonly property var svc: bar.services ? bar.services.aiMonitor : null
+                        visible: !!svc && !!svc.config.show
+                        selected: controls.visible && bar.activePage === "aiMonitor"
+                        hint: ""   // sin textos hasta el clic (Monitoreo de IA)
+                        Accessible.name: "Monitoreo de IA"
+                        implicitWidth: Math.max(bar.style.buttonSize,aiBadge.implicitWidth+10)
+                        contentItem: Item {
+                            AiMonitorBadge {id:aiBadge; anchors.centerIn:parent; service:aiButton.svc}
+                        }
+                    }
+                    StatusButton {
+                        id: updatesButton
+                        module: "updates"
+                        objectName: "roryBarUpdatesIndicator"
+                        readonly property var svc: bar.services ? bar.services.updates : null
+                        visible: bar.style.showUpdates && !!svc
+                        selected: controls.visible && bar.activePage === "updates"
+                        hint: svc ? svc.statusLabel : "Actualizaciones"
+                        contentItem: Item {
+                            UpdateIcon {
+                                anchors.centerIn: parent
+                                size: bar.style.iconSize
+                                status: updatesButton.svc ? updatesButton.svc.status : "unknown"
+                                count: updatesButton.svc ? updatesButton.svc.count : 0
+                                ink: bar.paint("icon","#ff6676","#FF9DC3")
+                                badgeColor: bar.tone("#ff6676","#FF5B9A")
+                                animate: bar.style.icons !== "none"
+                            }
+                        }
+                    }
+
+                    StatusButton {
+                        id: roryButton
+                        module: "rory"
+                        objectName: "roryBarRoryIndicator"
+                        readonly property var link: bar.notificationSource?.rory ?? null
+                        readonly property var opts: bar.notificationSource?.roryOptions ?? null
+                        visible: !!link && (opts?.show ?? true)
+                        selected: controls.visible && bar.activePage === "rory"
+                        tooltipEnabled: false
+                        hint: "Rory" + ((link?.unread ?? 0) > 0 ? ", " + link.unread + " sin leer" : "")
+                        contentItem: RoryAssistantBarIcon {
+                            link: roryButton.link
+                            options: roryButton.opts
+                            size: bar.style.iconSize
+                            barQuiet: bar.notificationOptions?.quiet ?? false
+                            fullscreen: bar.monitor?.activeWorkspace?.hasFullscreen ?? false
+                            idleInk: bar.paint("icon","#ff6676","#FF9DC3")
+                            badgeColor: bar.tone("#ff6676","#FF5B9A")
+                        }
+                    }
+
                     Rectangle {
                         id: statusSeparator
                         x: bar.statusLayout.positions.separator ?? 0
@@ -677,7 +813,7 @@ PanelWindow {
                             Text {
                                 id: timeLabel
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: Qt.formatTime(bar.services.now, "HH:mm")
+                                text: Qt.formatTime(bar.services.now, "h:mm AP")
                                 color: bar.paint("text","#f4e8eb","#F7C7DA")
                                 font.pixelSize: bar.style.clockSize
                                 font.weight: Font.Medium
@@ -723,11 +859,29 @@ PanelWindow {
             panelPulse: bar.panelProgress
         }
         FrameProbe { surface: "rory-bar" }
+        // Captura del modo «elegir» de la edición común: por encima de todo.
+        MouseArea {
+            objectName: "roryBarPickArea"
+            anchors.fill: parent
+            z: 100
+            visible: bar.deskHere
+            enabled: bar.deskHere
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            cursorShape: Qt.PointingHandCursor
+            onClicked: mouse => {
+                if (mouse.button !== Qt.LeftButton) return
+                const p = mapToItem(bar.contentItem, mouse.x, mouse.y)
+                EditBus.select("mainbar", [bar.deskPartAt(p.x, p.y)], false, bar.modelData, deskAdapter)
+            }
+            onWheel: wheel => wheel.accepted = true
+        }
     }
 
     // Click actions per module (Studio › Barras › Iconos y módulos).
     function activate(module, item) {
         hoverOpen.stop()
+        if (module === "aiMonitor" || module === "rory" || module === "updates") { showPage(module, item); return }   // centros propios (Rory y actualizaciones)
         const action = style.actions[module] ?? "auto"
         const centerReady = !!crimsonConfig?.enabled && !!crimson
         if (action === "none") return
@@ -887,7 +1041,7 @@ PanelWindow {
                 y: -8 * (1-bar.panelProgress)
                 opacity: bar.panelProgress
                 opening: bar.panelProgress
-                maximumHeight: bar.notificationPage || bar.activePage === "battery"
+                maximumHeight: bar.notificationPage || bar.activePage === "battery" || bar.activePage === "rory"
                     ? Math.min(bar.notificationPage ? (bar.notificationOptions?.maxHeight ?? 650) : 740,
                         Math.max(1,(bar.modelData?.height ?? bar.height) - Math.max(0,frame.y+frame.height) - 28))
                     : Math.max(160,(bar.modelData?.height ?? bar.height)-100)
