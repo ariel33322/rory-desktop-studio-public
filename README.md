@@ -9,6 +9,7 @@ Creación de fans no oficial para Linux. Un escritorio personalizable sobre Hypr
 
 - **[Guía rápida: instala, configura y disfruta.](docs/es/GUIA-RAPIDA.md)**
 - **[Documentación completa: conoce Rory en profundidad.](docs/es/MANUAL.md)**
+- **[Problemas y soluciones: qué puede fallar y cómo arreglarlo.](docs/es/PROBLEMAS.md)**
 
 An unofficial fan project for Linux. Customize your Hyprland desktop and talk to an assistant that can run locally, with an optional VRM avatar. Studio and Assistant can be installed separately.
 
@@ -16,6 +17,7 @@ An unofficial fan project for Linux. Customize your Hyprland desktop and talk to
 
 - **[Quick guide: install, configure and enjoy.](docs/en/QUICKSTART.md)**
 - **[Full documentation: get to know Rory.](docs/en/MANUAL.md)**
+- **[Troubleshooting: what can go wrong and how to fix it.](docs/en/TROUBLESHOOTING.md)**
 
 | Componente | Qué es | What it is |
 |---|---|---|

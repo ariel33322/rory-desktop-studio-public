@@ -6,6 +6,17 @@
 
 ## Install
 
+On Arch-based systems with Hyprland already installed, these are the dependencies for Studio, Assistant, Thermal Control and Voice Studio. The command also updates the system so Qt and Quickshell match:
+
+```sh
+sudo pacman -Syu --needed git python quickshell qt6-declarative qt6-svg cava pipewire-pulse wireplumber \
+  gtk3 gtk-layer-shell webkit2gtk-4.1 libsoup3 python-gobject python-cairo python-pillow python-websockets \
+  tesseract tesseract-data-spa tesseract-data-eng poppler ffmpeg yt-dlp mpv playerctl grim ripgrep \
+  pyside6 jq power-profiles-daemon rubberband libnotify
+```
+
+Package names differ on other distributions; the installer's diagnosis lists what is missing.
+
 Clone the repository and select the components. The installer shows the file plan before applying it.
 
 ```sh
@@ -42,6 +53,8 @@ The first command fetches a CPU engine and a pinned GGUF. The optional third com
 - **ElevenLabs.** Save a restricted key and your voice ID in **Ajustes → Voz → Proveedor de voz**. Choose a model, set limits and check the balance before using **Probar**. [ElevenLabs guide](ELEVENLABS.md).
 
 ## Quick fixes and uninstall
+
+**[Troubleshooting](TROUBLESHOOTING.md)** lists the problems we ran into and how to fix them.
 
 For missing GTK or Qt modules, run `python3 install.py diagnostico --componentes assistant rory`. For local AI errors, check the model download, select CPU and run `unshare -rn true`. Use `wpctl status` to inspect audio devices. For HTTP 404 or 429, check the provider catalog and guide, or use local mode.
 

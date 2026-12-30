@@ -1,5 +1,7 @@
 # Problemas conocidos / Known issues
 
+Para resolver fallos / To fix problems: [Problemas y soluciones](es/PROBLEMAS.md) · [Troubleshooting](en/TROUBLESHOOTING.md)
+
 - Thermal Control solo se ha medido en un Dell G5 15 SE. La ventilación automática necesita `k10temp` y `alienware_wmi`. Los límites de los avisos son los de ese equipo.
   Thermal Control was only measured on a Dell G5 15 SE. Automatic cooling needs `k10temp` and `alienware_wmi`. Alert limits are those of that machine.
 - La voz Kokoro solo está preparada para x86_64. Voice Studio no abre hasta ejecutar `rory-setup-dora`.
