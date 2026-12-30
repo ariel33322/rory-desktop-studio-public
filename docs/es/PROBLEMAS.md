@@ -27,7 +27,7 @@ python3 install.py diagnostico --componentes rory assistant   # qué falta por i
 | «Hace falta una configuración existente hyprland.lua» | `--atajos` e `--inicio-automatico` solo funcionan con la configuración Lua de Hyprland. Con `hyprland.conf`, instala sin ellos y añade tus atajos a mano. |
 | Algo salió mal al actualizar | `python3 install.py restaurar` deshace la última operación. |
 | ● Thermal Control o Voice Studio no abren desde el menú | Las copias de prueba tenían mal escrita la orden del lanzador. Está corregido en la 0.2.0: actualiza y repite la instalación. |
-| Voice Studio no abre | Falta la voz. Ejecuta `rory-setup-dora` (unos 700 MB, solo x86_64). |
+| Voice Studio no abre | Falta la voz. Instala también el componente `assistant` y ejecuta `~/.local/bin/rory-setup-dora` (unos 700 MB, solo x86_64). |
 
 ## Atajos
 
@@ -48,7 +48,8 @@ python3 install.py diagnostico --componentes rory assistant   # qué falta por i
 - **Va muy lenta o llena la memoria gráfica.** El modelo no cabe. En una gráfica de 6 GB usamos `Qwen3.5-4B` con Vulkan; uno más pesado no cabría. Con menos memoria usa `Qwen3.5-2B` o la CPU:
 
   ```sh
-  rory-setup-local --backend vulkan --model Qwen3.5-4B-Q4_K_M.gguf
+  ~/.local/bin/rory-setup-local --backend cpu --model Qwen3.5-2B-Q4_K_M.gguf      # menos memoria o CPU
+  ~/.local/bin/rory-setup-local --backend vulkan --model Qwen3.5-4B-Q4_K_M.gguf   # gráfica de 6 GB
   ```
 
   Después elige el modelo y el dispositivo en **Ajustes → IA**. `rory unload` libera la memoria.

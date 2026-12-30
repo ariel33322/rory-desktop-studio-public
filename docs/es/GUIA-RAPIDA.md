@@ -11,8 +11,8 @@ En Arch y derivadas, con Hyprland ya instalado, estas son las dependencias de St
 ```sh
 sudo pacman -Syu --needed git python quickshell qt6-declarative qt6-svg cava pipewire-pulse wireplumber \
   gtk3 gtk-layer-shell webkit2gtk-4.1 libsoup3 python-gobject python-cairo python-pillow python-websockets \
-  tesseract tesseract-data-spa tesseract-data-eng poppler ffmpeg yt-dlp mpv playerctl grim ripgrep \
-  pyside6 jq power-profiles-daemon rubberband libnotify
+  tesseract tesseract-data-spa tesseract-data-eng poppler ffmpeg yt-dlp mpv playerctl grim slurp wl-clipboard \
+  ripgrep pyside6 jq power-profiles-daemon rubberband libnotify
 ```
 
 En otras distribuciones cambian los nombres; el diagnóstico del instalador indica lo que falta.
