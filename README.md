@@ -11,6 +11,8 @@ Creación de fans no oficial para Linux. Un escritorio personalizable sobre Hypr
 - **[Documentación completa: conoce Rory en profundidad.](docs/es/MANUAL.md)**
 - **[Problemas y soluciones: qué puede fallar y cómo arreglarlo.](docs/es/PROBLEMAS.md)**
 
+**Armidel · complemento opcional.** Desde Android puedes trabajar en los proyectos de tu PC, conversar con Rory y otras IA en un mismo chat y decidir qué cambios requieren tu permiso. Se instala por separado. [Guía de instalación](https://github.com/ariel33322/armidel) · [Descargas para Linux y Android (APK)](https://github.com/ariel33322/armidel/releases).
+
 An unofficial fan project for Linux. Customize your Hyprland desktop and talk to an assistant that can run locally, with an optional VRM avatar. Studio and Assistant can be installed separately.
 
 > **Want to use the AI assistant with or without voice? Start with a setup guide for requirements, instructions, and troubleshooting.**
@@ -18,6 +20,8 @@ An unofficial fan project for Linux. Customize your Hyprland desktop and talk to
 - **[Quick guide: install, configure and enjoy.](docs/en/QUICKSTART.md)**
 - **[Full documentation: get to know Rory.](docs/en/MANUAL.md)**
 - **[Troubleshooting: what can go wrong and how to fix it.](docs/en/TROUBLESHOOTING.md)**
+
+**Armidel · optional companion.** From Android, you can work on projects on your PC, chat with Rory and other AI assistants in one place, and choose which changes need your approval. Install it separately. [Installation guide](https://github.com/ariel33322/armidel#english) · [Linux and Android (APK) downloads](https://github.com/ariel33322/armidel/releases).
 
 | Componente | Qué es | What it is |
 |---|---|---|
